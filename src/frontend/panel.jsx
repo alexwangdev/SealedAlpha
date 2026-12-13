@@ -79,6 +79,21 @@ function TrialForm({ onSubmit, busy }) {
   );
 }
 
+const CSV_HEADER = 'params,dataWindow,sharpeAnn,observations,tradeCount,costsIncluded';
+
+function ImportForm({ onSubmit, busy }) {
+  const [csv, setCsv] = useState('');
+  return (
+    <Stack space="space.100">
+      <Heading size="xsmall">Import a sweep (CSV, up to 1000 rows)</Heading>
+      <Text>Paste rows with this header. Every row is checked first: one bad row imports nothing. Include the failures.</Text>
+      <Code>{CSV_HEADER}</Code>
+      <TextArea id="sa-csv" value={csv} placeholder={`${CSV_HEADER}\n"lookback=20, z=1.5",2021-01-04..2021-12-31,0.84,252,140,true`} onChange={(e) => setCsv(e.target.value)} />
+      <Button appearance="primary" isDisabled={busy || !csv.trim()} onClick={() => onSubmit({ csv })}>Import trials</Button>
+    </Stack>
+  );
+}
+
 function CandidateForm({ initial, onSubmit, busy }) {
   const c = initial || {};
   const [v, bind, set] = useFormState({
@@ -287,6 +302,7 @@ const App = () => {
   const forms = (
     <>
       {form === 'trial' && <TrialForm busy={busy} onSubmit={(v) => call('logTrial', v, closeForm)} />}
+      {form === 'import' && <ImportForm busy={busy} onSubmit={(v) => call('importTrials', v, closeForm)} />}
       {form === 'candidate' && <CandidateForm busy={busy} initial={view && view.candidate} onSubmit={(v) => call('saveCandidate', v, closeForm)} />}
       {form === 'holdout' && <HoldoutForm busy={busy} onSubmit={(v) => call('enterHoldout', v, closeForm)} />}
       {form === 'override' && <OverrideForm busy={busy} onSubmit={(v) => call('recordOverride', v, closeForm)} />}
@@ -309,6 +325,7 @@ const App = () => {
         <Text>Log every backtest variant, including the failures. The bar is not zero: it is the best Sharpe that luck alone would produce after that many tries.</Text>
         <ButtonGroup>
           <Button appearance="primary" onClick={() => setForm(form === 'trial' ? null : 'trial')}>Log a trial</Button>
+          <Button onClick={() => setForm(form === 'import' ? null : 'import')}>Import CSV</Button>
           <Button onClick={() => setForm(form === 'candidate' ? null : 'candidate')}>Record candidate</Button>
         </ButtonGroup>
         {forms}
@@ -357,6 +374,7 @@ const App = () => {
 
       <ButtonGroup>
         <Button onClick={() => toggle('trial')}>Log trial</Button>
+        <Button onClick={() => toggle('import')}>Import CSV</Button>
         <Button onClick={() => toggle('candidate')}>{view.candidate ? 'Edit candidate' : 'Record candidate'}</Button>
         <Button isDisabled={busy || !view.candidate} onClick={() => call('seal')}>
           {view.seal ? 'Reseal' : 'Seal candidate'}

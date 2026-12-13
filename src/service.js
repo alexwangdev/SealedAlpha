@@ -296,6 +296,21 @@ export function createService({ store, now = () => new Date().toISOString() }) {
       return view(await save(issueId, state), by);
     },
 
+    /**
+     * Append already-validated trials in order, then save once (aggregates update once).
+     * Callers validate the whole batch first (src/batch.js), so this never half-applies.
+     */
+    async logTrials(issueId, by, trials) {
+      if (!Array.isArray(trials) || !trials.length) throw new ValidationError('No trials to log.');
+      const state = await load(issueId);
+      if (!state.author) state.author = by;
+      const at = now();
+      let ledger = state.trials;
+      for (const t of trials) ledger = appendTrial(ledger, { ...parseTrial(t), loggedBy: by, loggedAt: at });
+      state.trials = ledger;
+      return view(await save(issueId, state), by);
+    },
+
     async saveCandidate(issueId, by, input) {
       const candidate = parseCandidate(input);
       const state = await load(issueId);

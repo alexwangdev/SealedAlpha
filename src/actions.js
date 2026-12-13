@@ -8,6 +8,7 @@
 
 import { ValidationError, computeVerdict, gateDecision, overrideApplies, sealStateOf } from './service.js';
 import { trialSharpeSd } from './engine/ledger.js';
+import { parseTrialBatch } from './batch.js';
 
 const ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,99}-[1-9][0-9]{0,17}$/;
 
@@ -108,6 +109,18 @@ export function createActions(deps) {
     return { caller, key: issue.key || key, issueId: String(issue.id) };
   }
 
+  async function editableIssue(payload, context, refusal) {
+    const found = await visibleIssue(payload, context);
+    let editable;
+    try {
+      editable = await canEdit(found.issueId);
+    } catch (e) {
+      editable = false;
+    }
+    if (!editable) throw new ValidationError(`You do not have permission to edit ${found.key}, so ${refusal}.`);
+    return found;
+  }
+
   async function wrap(fn) {
     try {
       return await fn();
@@ -154,16 +167,36 @@ export function createActions(deps) {
       };
     }),
 
+    /**
+     * CREATE: append a whole sweep in one call. `trials` is CSV text (with the header row) or a
+     * JSON array of trial objects. Every row is validated first; one bad row imports nothing.
+     */
+    logTrials: (payload, context) => wrap(async () => {
+      const { caller, key, issueId } = await editableIssue(payload, context, 'the trials were not logged');
+      const trials = parseTrialBatch((payload || {}).trials);
+      const sealBefore = sealStateOf(await service.load(issueId));
+      const view = await service.logTrials({ id: issueId, key }, caller, trials);
+      const after = await service.load(issueId);
+      const warnings = [];
+      if (sealBefore === 'valid' && sealStateOf(after) !== 'valid') {
+        warnings.push('These trials were logged after the seal, so the verdict is now VOID until the candidate is resealed.');
+      }
+      return {
+        ok: true,
+        issueKey: key,
+        logged: trials.length,
+        firstTrialNumber: view.trials.count - trials.length + 1,
+        howManyTries: view.trials.count,
+        ledgerHead: view.trials.chainHead,
+        verdict: view.verdict ? view.verdict.verdict : null,
+        warnings,
+        note: 'Logged permanently, in order. The ledger is append-only: trials cannot be deleted. Log failures too.',
+      };
+    }),
+
     /** CREATE: append one trial to the issue's hash-chained ledger. Never deletes. */
     logTrial: (payload, context) => wrap(async () => {
-      const { caller, key, issueId } = await visibleIssue(payload, context);
-      let editable;
-      try {
-        editable = await canEdit(issueId);
-      } catch (e) {
-        editable = false;
-      }
-      if (!editable) throw new ValidationError(`You do not have permission to edit ${key}, so the trial was not logged.`);
+      const { caller, key, issueId } = await editableIssue(payload, context, 'the trial was not logged');
       const before = await service.load(issueId);
       const sealBefore = sealStateOf(before);
       const view = await service.logTrial({ id: issueId, key }, caller, payload || {});

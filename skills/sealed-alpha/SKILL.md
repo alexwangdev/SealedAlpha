@@ -15,6 +15,7 @@ Tools (Sealed Alpha MCP server, `https://mcp.atlassian.com/forge/<appId>`):
 | Tool | What it does |
 |---|---|
 | `log-trial` | Appends one trial to the work item's hash-chained ledger. Permanent. |
+| `log-trials` | Appends a whole sweep (up to 1000 trials, CSV or JSON) in order. All-or-nothing: one bad row imports nothing. Permanent. |
 | `get-verdict` | Reads the verdict: tries, raw Sharpe, luck threshold, confidence it beats luck, reasons. |
 | `check-strategy-ready` | Applies the same rule as the Jira workflow gate. Returns `ready`. |
 
@@ -22,10 +23,12 @@ Tools (Sealed Alpha MCP server, `https://mcp.atlassian.com/forge/<appId>`):
 
 1. **Know the work item first.** Before the first backtest, ask the user which Jira work item the
    strategy is tracked on (for example `SAG-1`). Do not guess or create one.
-2. **Log every trial, including failures.** Call `log-trial` once for every variant you evaluate:
-   every point in a parameter sweep, every rerun with a changed filter, every variant that lost
-   money or crashed partway with usable results. Log it as soon as the result exists, not in a
-   batch at the end and not only the good ones.
+2. **Log every trial, including failures.** Every variant you evaluate counts: every point in a
+   parameter sweep, every rerun with a changed filter, every variant that lost money or crashed
+   partway with usable results. For a sweep, prefer `log-trials`: send the whole sweep in one call
+   as soon as it finishes, every row and not only the good ones, with the failures included. For a
+   single backtest, call `log-trial` as soon as the result exists. Never filter, sort-and-trim, or
+   pick the best rows before logging.
 3. **Never delete, rewrite, or skip.** The ledger is append-only. Do not try to remove trials, do
    not log a trial twice to dilute dispersion, and do not move work to a fresh work item to reset
    the count. If you logged something wrong, log a corrective trial and tell the user.
@@ -46,22 +49,27 @@ Tools (Sealed Alpha MCP server, `https://mcp.atlassian.com/forge/<appId>`):
 ## Example
 
 ```text
-# after each backtest in a sweep of 40 variants
-log-trial { issueKey: "SAG-7", params: "lookback=20 z=1.5", dataWindow: "2015-01-01..2023-12-31",
-            sharpeAnn: 1.12, observations: 2264, tradeCount: 318, costsIncluded: true }
-# ...39 more, including the ones that lost money...
+# a sweep of 40 variants, logged in one call when the sweep finishes (all 40 rows, losers included)
+log-trials { issueKey: "SAG-7", trials: "params,dataWindow,sharpeAnn,observations,tradeCount,costsIncluded
+\"lookback=20 z=1.5\",2015-01-01..2023-12-31,1.12,2264,318,true
+\"lookback=20 z=2.0\",2015-01-01..2023-12-31,-0.41,2264,201,true
+...38 more rows..." }
+
+# a single follow-up backtest
+log-trial { issueKey: "SAG-7", params: "lookback=25 z=1.5", dataWindow: "2015-01-01..2023-12-31",
+            sharpeAnn: 0.97, observations: 2264, tradeCount: 305, costsIncluded: true }
 
 check-strategy-ready { issueKey: "SAG-7" }
 # -> ready: false, message: "Not ready. Sealed Alpha verdict is FAIL: Not distinguishable from luck: ..."
 ```
 
-Then tell the user: "How many tries did it take? 40. The best raw Sharpe was 1.74, but after 40
+Then tell the user: "How many tries did it take? 41. The best raw Sharpe was 1.74, but after 41
 tries luck alone would produce about 2.2, so confidence it beats luck is 31% (needs at least 95%).
 Verdict: FAIL. I am not proposing this for live trading."
 
 ## Limits to state when relevant
 
-- Only logged trials count. Backtests run without `log-trial` are invisible to the ledger.
+- Only logged trials count. Backtests run without `log-trial` or `log-trials` are invisible to the ledger.
 - Correlated variants make the effective number of trials smaller than the raw count. The default
   uses the full count, which is conservative. Only a human can set a lower effective count, with a
   written reason.

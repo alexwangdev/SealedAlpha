@@ -51,3 +51,4 @@ function traced(name, fn) {
 export const getVerdict = traced('get-verdict', actions.getVerdict);
 export const checkStrategyReady = traced('check-strategy-ready', actions.checkStrategyReady);
 export const logTrial = traced('log-trial', actions.logTrial);
+export const logTrials = traced('log-trials', actions.logTrials);

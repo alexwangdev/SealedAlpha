@@ -10,6 +10,7 @@ import { asApp, route } from '@forge/api';
 const Resolver = ResolverModule.default ?? ResolverModule;
 import { createService, ValidationError, issueRef } from './service.js';
 import { STORIES } from './demo.js';
+import { parseTrialBatch } from './batch.js';
 
 const store = {
   get: (key) => kvs.get(key),
@@ -92,6 +93,12 @@ const resolver = new Resolver();
 resolver.define('getView', handle(async (req, c) => ({ view: await service.getView(c.issueId, c.accountId) })));
 
 resolver.define('logTrial', handle(async (req, c, p) => ({ view: await service.logTrial(c.issueId, c.accountId, p) })));
+
+resolver.define('importTrials', handle(async (req, c, p) => {
+  const trials = parseTrialBatch(p.csv);
+  const view = await service.logTrials(c.issueId, c.accountId, trials);
+  return { view, notice: `Imported ${trials.length} ${trials.length === 1 ? 'trial' : 'trials'} in order. ${view.trials.count} logged in total.` };
+}));
 
 resolver.define('saveCandidate', handle(async (req, c, p) => ({ view: await service.saveCandidate(c.issueId, c.accountId, p) })));
 

@@ -38,6 +38,7 @@ modules:
       name: Sealed Alpha
       tools:
         - log-trial
+        - log-trials
         - check-strategy-ready
         - get-verdict
   action:
@@ -112,6 +113,29 @@ modules:
           type: boolean
           required: true
           description: True if transaction costs and slippage were included.
+    - key: log-trials
+      name: Log trials
+      function: log-trials-fn
+      actionVerb: CREATE
+      description: |
+        Append a whole parameter sweep (up to 1000 trials) to the work item's append-only,
+        hash-chained Sealed Alpha ledger, in order. Prefer this over log-trial for sweeps, and
+        include the failures. Every row is validated first; one bad row imports nothing.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: true
+          description: Jira work item key the strategy is tracked on, for example SAG-1.
+        trials:
+          title: Trials (CSV or JSON)
+          type: string
+          required: true
+          description: |
+            Either CSV text with the header row
+            params,dataWindow,sharpeAnn,observations,tradeCount,costsIncluded
+            or a JSON array of objects with those fields. sharpeAnn is annualized; observations
+            are daily; costsIncluded is true or false.
   function:
     - key: resolver
       handler: index.handler
@@ -125,6 +149,8 @@ modules:
       handler: rovo.checkStrategyReady
     - key: log-trial-fn
       handler: rovo.logTrial
+    - key: log-trials-fn
+      handler: rovo.logTrials
 resources:
   - key: panel
     path: src/frontend/panel.jsx
