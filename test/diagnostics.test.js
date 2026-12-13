@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { luckThreshold, deflatedSharpe } from '../src/engine/dsr.js';
-import { requiredSharpe, triesBudget, passDiagnostics, TRIES_BUDGET_CAP } from '../src/engine/diagnostics.js';
+import { requiredSharpe, triesBudget, minTrackRecord, passDiagnostics, TRIES_BUDGET_CAP } from '../src/engine/diagnostics.js';
 import { evaluateVerdict } from '../src/engine/verdict.js';
 
 const dsr = (srAnn, sr0Ann, T, skew = 0, kurtosis = 3) => deflatedSharpe({ srAnn, sr0Ann, observations: T, skew, kurtosis }).dsr;
@@ -89,5 +89,42 @@ describe('F6 in the verdict', () => {
     const sr0 = luckThreshold(200, 1);
     const d = passDiagnostics({ srAnn: 1.85, n: 200, sd: 1, sr0Ann: sr0, observations: 252, bar: 0.95 });
     assert.deepEqual(d, evaluateVerdict(A).diagnostics);
+  });
+});
+
+describe('F7 minimum track record length', () => {
+  test('is the exact boundary: passes at T*, fails one day shorter', () => {
+    for (const [sr, N, k] of [[1.9, 3, 3], [2.5, 20, 3], [3.0, 100, 6], [1.2, 1, 3]]) {
+      const sr0 = luckThreshold(N, 1);
+      const t = minTrackRecord({ srAnn: sr, sr0Ann: sr0, kurtosis: k, bar: 0.95 });
+      assert.ok(t >= 2);
+      assert.ok(dsr(sr, sr0, t, 0, k) >= 0.95, `sr=${sr}`);
+      if (t > 2) assert.ok(dsr(sr, sr0, t - 1, 0, k) < 0.95, `sr=${sr}`);
+    }
+  });
+  test('null when the Sharpe does not beat the luck threshold', () => {
+    assert.equal(minTrackRecord({ srAnn: 1.85, sr0Ann: luckThreshold(200, 1), bar: 0.95 }), null);
+    assert.equal(minTrackRecord({ srAnn: 1, sr0Ann: 1, bar: 0.95 }), null);
+  });
+  test('closer to the threshold needs a longer record', () => {
+    const sr0 = luckThreshold(10, 1);
+    assert.ok(minTrackRecord({ srAnn: sr0 + 0.5, sr0Ann: sr0, bar: 0.95 }) > minTrackRecord({ srAnn: sr0 + 1.5, sr0Ann: sr0, bar: 0.95 }));
+  });
+  test('story lines: A can never get there, B already has enough', () => {
+    const A = evaluateVerdict({ rawSharpeAnn: 1.85, observations: 252, trialCount: 200, trialSharpeSdAnn: 1, costsIncluded: true, tradeCount: 184, holdoutSharpeAnn: null, sealState: 'missing' });
+    assert.equal(A.diagnostics.minTrackRecordDays, null);
+    assert.equal(A.diagnostics.lines[2], 'At Sharpe 1.85 no track record is long enough: it does not beat the luck threshold 2.77.');
+    const B = evaluateVerdict({ rawSharpeAnn: 1.9, observations: 756, trialCount: 3, trialSharpeSdAnn: 1, costsIncluded: true, tradeCount: 212, holdoutSharpeAnn: 1.35, sealState: 'valid' });
+    assert.equal(B.verdict, 'PASS');
+    assert.equal(B.diagnostics.moreDaysNeeded, 0);
+    assert.ok(B.diagnostics.minTrackRecordDays <= 756);
+    assert.match(B.diagnostics.lines[2], /^Track record long enough: about [\d,]+ days are needed at this Sharpe; it has 756\.$/);
+  });
+  test('a short record that beats the threshold says how many more days', () => {
+    const v = evaluateVerdict({ rawSharpeAnn: 1.9, observations: 120, trialCount: 3, trialSharpeSdAnn: 1, costsIncluded: true, tradeCount: 80, holdoutSharpeAnn: null, sealState: 'valid' });
+    const d = v.diagnostics;
+    assert.equal(d.moreDaysNeeded, d.minTrackRecordDays - 120);
+    assert.ok(d.moreDaysNeeded > 0);
+    assert.match(d.lines[2], /^Needs about [\d,]+ days of track record at this Sharpe: about [\d,]+ more days \(it has 120\)\.$/);
   });
 });

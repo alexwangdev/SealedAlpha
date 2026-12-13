@@ -1,9 +1,12 @@
 // What it would take to pass: the DSR test run backwards. Pure and deterministic.
 //   F6 requiredSharpe: the lowest annualized Sharpe that reaches the confidence bar at N tries.
 //   F6 triesBudget:    the most tries after which this Sharpe would still reach the bar.
-// Both search the same deflatedSharpe() the verdict uses, so they agree with it by construction.
+//   F7 minTrackRecord: the daily observations this Sharpe needs to reach the bar against the
+//                      luck threshold (minimum track record length, Bailey & López de Prado 2012).
+// All three are checked against the deflatedSharpe() the verdict uses, so they agree with it.
 
-import { luckThreshold, deflatedSharpe } from './dsr.js';
+import { luckThreshold, deflatedSharpe, TRADING_DAYS } from './dsr.js';
+import { normInv } from './stats.js';
 
 export const TRIES_BUDGET_CAP = 10000000;
 const SHARPE_SEARCH_SPAN = 64; // annualized Sharpe above the threshold before giving up
@@ -61,6 +64,29 @@ export function triesBudget({ srAnn, sd, ...rest }) {
   return { maxTries: lo, unlimited: false };
 }
 
+/**
+ * Minimum track record length: the fewest daily observations T at which srAnn reaches `bar`
+ * against the luck threshold sr0Ann. From the DSR formula,
+ *   T* = 1 + (1 - skew·sr + ((kurt-1)/4)·sr²) · (Φ⁻¹(bar) / (sr - sr0))²   (per-period sr, sr0)
+ * and the answer is ceil(T*), at least 2. null when sr does not beat sr0 (no length is enough)
+ * or the variance term is not positive.
+ */
+export function minTrackRecord({ srAnn, sr0Ann, skew = 0, kurtosis = 3, bar }) {
+  const sr = srAnn / Math.sqrt(TRADING_DAYS);
+  const sr0 = sr0Ann / Math.sqrt(TRADING_DAYS);
+  const varTerm = 1 - skew * sr + ((kurtosis - 1) / 4) * sr * sr;
+  if (!(varTerm > 0)) return null;
+  const z = normInv(bar);
+  if (z <= 0) return sr >= sr0 ? 2 : null;
+  if (!(sr > sr0)) return null;
+  const tStar = 1 + varTerm * (z / (sr - sr0)) ** 2;
+  // Guard float error at the boundary: step down while the shorter record still passes.
+  let t = Math.max(2, Math.ceil(tStar));
+  while (t > 2 && deflatedSharpe({ srAnn, sr0Ann, observations: t - 1, skew, kurtosis }).dsr >= bar) t -= 1;
+  while (deflatedSharpe({ srAnn, sr0Ann, observations: t, skew, kurtosis }).dsr < bar) t += 1;
+  return t;
+}
+
 const fx = (x) => Number(x).toFixed(2);
 const tries = (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'try' : 'tries'}`;
 
@@ -79,5 +105,17 @@ export function passDiagnostics({ srAnn, n, sd, sr0Ann, observations, skew = 0, 
   if (budget.maxTries === 0) lines.push('This result would not pass even as the only try.');
   else if (budget.unlimited) lines.push(`This result would still pass after ${tries(TRIES_BUDGET_CAP)}.`);
   else lines.push(`This result would pass only if tries ≤ ${budget.maxTries.toLocaleString('en-US')} (now ${n.toLocaleString('en-US')}).`);
-  return { requiredSharpe: needed, maxTries: budget.maxTries, maxTriesUnlimited: budget.unlimited, lines };
+  const minDays = minTrackRecord({ srAnn, sr0Ann, skew, kurtosis, bar });
+  const moreDays = minDays === null ? null : Math.max(0, minDays - observations);
+  if (minDays === null) {
+    lines.push(`At Sharpe ${fx(srAnn)} no track record is long enough: it does not beat the luck threshold ${fx(sr0Ann)}.`);
+  } else if (moreDays === 0) {
+    lines.push(`Track record long enough: about ${minDays.toLocaleString('en-US')} days are needed at this Sharpe; it has ${observations.toLocaleString('en-US')}.`);
+  } else {
+    lines.push(`Needs about ${minDays.toLocaleString('en-US')} days of track record at this Sharpe: about ${moreDays.toLocaleString('en-US')} more days (it has ${observations.toLocaleString('en-US')}).`);
+  }
+  return {
+    requiredSharpe: needed, maxTries: budget.maxTries, maxTriesUnlimited: budget.unlimited,
+    minTrackRecordDays: minDays, moreDaysNeeded: moreDays, lines,
+  };
 }
