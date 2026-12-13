@@ -7,9 +7,16 @@ modules:
       render: native
       title: Sealed Alpha
       icon: resource:icons;sealed-alpha.svg
+  jira:workflowValidator:
+    - key: sealed-alpha-gate
+      name: Sealed Alpha gate
+      description: Blocks the transition unless the Sealed Alpha verdict is PASS or an independent approver recorded an override. Fails closed if the record cannot be read.
+      function: gate
   function:
     - key: resolver
       handler: index.handler
+    - key: gate
+      handler: validator.validate
 resources:
   - key: panel
     path: src/frontend/panel.jsx

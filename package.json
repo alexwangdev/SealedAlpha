@@ -6,7 +6,7 @@
   "type": "module",
   "main": "src/index.js",
   "scripts": {
-    "test": "node --test test/engine.test.js test/service.test.js test/index.test.js",
+    "test": "node --test test/engine.test.js test/service.test.js test/gate.test.js test/index.test.js",
     "lint": "forge lint"
   },
   "dependencies": {
