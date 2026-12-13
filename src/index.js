@@ -2,22 +2,18 @@
 // identity and issue come from the Forge invocation context, never from the client payload.
 
 import ResolverModule from '@forge/resolver';
-import { kvs } from '@forge/kvs';
 import { asApp, route } from '@forge/api';
 
 // @forge/resolver is CommonJS with `exports.default = Resolver`. Under "type": "module" the default
 // import is the whole exports object, so take `.default` when present (works with either interop).
 const Resolver = ResolverModule.default ?? ResolverModule;
-import { createService, ValidationError, issueRef } from './service.js';
+import { ValidationError, issueRef } from './service.js';
+import { forgeService } from './forge-service.js';
 import { STORIES } from './demo.js';
 import { parseTrialBatch } from './batch.js';
 import { buildReceipt } from './receipt.js';
 
-const store = {
-  get: (key) => kvs.get(key),
-  set: (key, value) => kvs.set(key, value),
-};
-const service = createService({ store });
+const service = forgeService();
 
 function contextOf(req) {
   const issue = req.context && req.context.extension && req.context.extension.issue;

@@ -15,6 +15,20 @@ modules:
       render: native
       title: Sealed Alpha
       icon: resource:icons;sealed-alpha.svg
+  jira:entityProperty:
+    - key: sealed-alpha-verdict-property
+      entityType: issue
+      propertyKey: sealed-alpha
+      values:
+        - path: verdict
+          type: string
+          searchAlias: sealedAlphaVerdict
+        - path: tries
+          type: number
+          searchAlias: sealedAlphaTries
+        - path: confidence
+          type: number
+          searchAlias: sealedAlphaConfidence
   jira:workflowValidator:
     - key: sealed-alpha-gate
       name: Sealed Alpha gate

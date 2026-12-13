@@ -2,14 +2,11 @@
 // Access checks run AS THE CALLER (asUser), so Jira's own permissions decide what they can see;
 // storage reads and writes run as the app.
 
-import { kvs } from '@forge/kvs';
 import { asUser, route } from '@forge/api';
-import { createService } from './service.js';
+import { forgeService } from './forge-service.js';
 import { createActions } from './actions.js';
 
-const service = createService({
-  store: { get: (key) => kvs.get(key), set: (key, value) => kvs.set(key, value) },
-});
+const service = forgeService();
 
 /** { id, key } if the caller can see the issue; null if Jira says it does not exist for them. */
 async function resolveIssue(key) {

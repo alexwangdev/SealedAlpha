@@ -235,7 +235,11 @@ function indexEntry(state, verdict, at) {
 
 // ---------- service ----------
 
-export function createService({ store, now = () => new Date().toISOString() }) {
+/**
+ * onSaved(issueRef, state, verdict) runs after every save (the Forge layer writes the JQL issue
+ * property there). It must never fail the save: errors are caught and logged.
+ */
+export function createService({ store, now = () => new Date().toISOString(), onSaved = null }) {
   async function load(issue) {
     return (await store.get(issueStorageKey(issueRef(issue).id))) ?? emptyIssueState();
   }
@@ -250,6 +254,13 @@ export function createService({ store, now = () => new Date().toISOString() }) {
     const index = (await store.get(INDEX_KEY)) ?? {};
     index[ref.id] = indexEntry(state, verdict, at);
     await store.set(INDEX_KEY, index);
+    if (onSaved) {
+      try {
+        await onSaved(ref, state, verdict);
+      } catch (e) {
+        console.error('Sealed Alpha: onSaved hook failed', e && e.message);
+      }
+    }
     return state;
   }
 

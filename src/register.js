@@ -3,13 +3,13 @@
 // from stored records with the same functions the panel uses, so the numbers match exactly.
 
 import ResolverModule from '@forge/resolver';
-import { kvs } from '@forge/kvs';
 import { asUser, route } from '@forge/api';
-import { createService, ValidationError } from './service.js';
+import { ValidationError } from './service.js';
+import { forgeService } from './forge-service.js';
 import { thresholdExplorer } from './engine/dsr.js';
 
 const Resolver = ResolverModule.default ?? ResolverModule;
-const service = createService({ store: { get: (k) => kvs.get(k), set: (k, v) => kvs.set(k, v) } });
+const service = forgeService();
 
 export const REGISTER_CAP = 200;
 const SEARCH_BATCH = 100;
