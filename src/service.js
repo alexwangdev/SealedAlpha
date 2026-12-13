@@ -103,6 +103,21 @@ export function sealStateOf(state) {
   return 'valid';
 }
 
+export const SEALED_FIELDS = [
+  ['name', 'Name'], ['hypothesis', 'Hypothesis'], ['params', 'Parameters'], ['successBar', 'Success bar'],
+  ['holdoutWindow', 'Holdout window'], ['maxLoss', 'Max loss'], ['killSwitchOwner', 'Kill-switch owner'],
+];
+
+/** Sealed fields whose current value differs from what was sealed: [{ field, label, was, now }]. */
+export function sealedChanges(seal, candidate) {
+  if (!seal || !candidate) return [];
+  let sealed;
+  try { sealed = JSON.parse(seal.paramsCanonical); } catch (e) { return []; }
+  return SEALED_FIELDS
+    .filter(([k]) => sealed[k] !== candidate[k])
+    .map(([k, label]) => ({ field: k, label, was: sealed[k] ?? null, now: candidate[k] ?? null }));
+}
+
 /** Verdict for the current state, or null when there is no candidate yet. */
 export function computeVerdict(state) {
   const c = state.candidate;
@@ -255,6 +270,7 @@ export function createService({ store, now = () => new Date().toISOString() }) {
       candidate: state.candidate,
       seal: state.seal,
       sealState,
+      sealChanges: sealState === 'mismatch' ? sealedChanges(state.seal, state.candidate) : [],
       holdout: state.holdout ?? null,
       verdict,
       override: state.override,

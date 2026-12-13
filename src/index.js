@@ -11,6 +11,7 @@ const Resolver = ResolverModule.default ?? ResolverModule;
 import { createService, ValidationError, issueRef } from './service.js';
 import { STORIES } from './demo.js';
 import { parseTrialBatch } from './batch.js';
+import { buildReceipt } from './receipt.js';
 
 const store = {
   get: (key) => kvs.get(key),
@@ -93,6 +94,11 @@ const resolver = new Resolver();
 resolver.define('getView', handle(async (req, c) => ({ view: await service.getView(c.issueId, c.accountId) })));
 
 resolver.define('logTrial', handle(async (req, c, p) => ({ view: await service.logTrial(c.issueId, c.accountId, p) })));
+
+resolver.define('getReceipt', handle(async (req, c) => {
+  const state = await service.load(c.issueId);
+  return { receipt: buildReceipt({ issueKey: c.issueId.key ?? c.issueId.id, state, generatedAt: new Date().toISOString() }) };
+}));
 
 resolver.define('importTrials', handle(async (req, c, p) => {
   const trials = parseTrialBatch(p.csv);

@@ -16,21 +16,6 @@ const SEAL_LABEL = {
   'trials-after-seal': ['SEAL STALE', 'removed', 'Trials were logged after sealing. Reseal to get a verdict.'],
 };
 
-const SEALED_FIELDS = [
-  ['name', 'Name'], ['hypothesis', 'Hypothesis'], ['params', 'Parameters'], ['successBar', 'Success bar'],
-  ['holdoutWindow', 'Holdout window'], ['maxLoss', 'Max loss'], ['killSwitchOwner', 'Kill-switch owner'],
-];
-
-/** Fields whose current value differs from what was sealed. */
-function sealedChanges(seal, candidate) {
-  if (!seal || !candidate) return [];
-  let sealed;
-  try { sealed = JSON.parse(seal.paramsCanonical); } catch (e) { return []; }
-  return SEALED_FIELDS
-    .filter(([k]) => sealed[k] !== candidate[k])
-    .map(([k, label]) => ({ label, was: sealed[k], now: candidate[k] }));
-}
-
 const pct = (x) => (x === null || x === undefined ? '—' : `${Math.round(x * 100)}%`);
 const fx = (x, d = 2) => (x === null || x === undefined ? '—' : Number(x).toFixed(d));
 
@@ -185,7 +170,7 @@ function Bars({ verdict }) {
 function SealStatus({ view }) {
   const [label, appearance, explanation] = SEAL_LABEL[view.sealState];
   const s = view.seal;
-  const changes = view.sealState === 'mismatch' ? sealedChanges(s, view.candidate) : [];
+  const changes = view.sealChanges || [];
   return (
     <Stack space="space.050">
       <Inline space="space.100" alignBlock="center">
@@ -255,6 +240,28 @@ function RecentTrials({ trials }) {
   );
 }
 
+function Receipt({ onClose }) {
+  const [text, setText] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    invoke('getReceipt')
+      .then((r) => (r && r.ok ? setText(r.receipt) : setErr((r && r.error) || 'Could not build the receipt.')))
+      .catch(() => setErr('Sealed Alpha could not reach its backend.'));
+  }, []);
+  return (
+    <Stack space="space.100">
+      <Inline spread="space-between" alignBlock="center">
+        <Heading size="xsmall">Audit receipt (Markdown)</Heading>
+        <Button appearance="subtle" onClick={onClose}>Close</Button>
+      </Inline>
+      {err && <SectionMessage appearance="error"><Text>{err}</Text></SectionMessage>}
+      {!text && !err && <Spinner label="Building receipt" />}
+      {text && <Text>Select all in the box and copy it into a ticket, an email or the strategy's file.</Text>}
+      {text && <TextArea id="sa-receipt" value={text} isReadOnly resize="vertical" minimumRows={16} />}
+    </Stack>
+  );
+}
+
 function DemoButtons({ onLoad, busy }) {
   return (
     <ButtonGroup>
@@ -306,6 +313,7 @@ const App = () => {
       {form === 'candidate' && <CandidateForm busy={busy} initial={view && view.candidate} onSubmit={(v) => call('saveCandidate', v, closeForm)} />}
       {form === 'holdout' && <HoldoutForm busy={busy} onSubmit={(v) => call('enterHoldout', v, closeForm)} />}
       {form === 'override' && <OverrideForm busy={busy} onSubmit={(v) => call('recordOverride', v, closeForm)} />}
+      {form === 'receipt' && <Receipt onClose={closeForm} />}
     </>
   );
   const messages = (
@@ -380,6 +388,7 @@ const App = () => {
           {view.seal ? 'Reseal' : 'Seal candidate'}
         </Button>
         <Button isDisabled={view.sealState !== 'valid' || !!view.holdout} onClick={() => toggle('holdout')}>Enter holdout</Button>
+        <Button onClick={() => toggle('receipt')}>Copy audit receipt</Button>
         {view.canOverride && <Button appearance="danger" onClick={() => toggle('override')}>Override…</Button>}
       </ButtonGroup>
       {forms}
