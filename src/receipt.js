@@ -73,6 +73,7 @@ export function buildReceipt({ issueKey, state, policy = DEFAULT_POLICY, generat
     const s = state.seal;
     L.push('');
     L.push(`- Seal hash (SHA-256): \`${s.hash}\``);
+    if (c) L.push(`- In-sample window ${c.inSampleWindow ? inline(c.inSampleWindow) : '— (not recorded)'} · holdout window ${inline(c.holdoutWindow)}`);
     L.push(`- Sealed ${s.sealedAt} by ${who(s.sealedBy)}, with ${s.trialCountAtSeal} trials logged`);
     if (s.comment) L.push(`- Jira comment: ${s.comment.ok ? `posted${s.comment.id ? ` (comment ${s.comment.id}${s.comment.created ? `, ${s.comment.created}` : ''})` : ''}` : 'could not be posted'}`);
     const changes = sealState === 'mismatch' ? sealedChanges(s, c) : [];

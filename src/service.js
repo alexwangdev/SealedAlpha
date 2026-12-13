@@ -5,8 +5,9 @@
 
 import { evaluateVerdict } from './engine/verdict.js';
 import {
-  ledgerInit, appendTrial, trialSharpeSd, sealHash, canonicalJSON, chainHash, validateOverride, verifyChain, GENESIS,
+  ledgerInit, appendTrial, trialSharpeSd, sealHash, canonicalJSON, chainHash, validateOverride, verifyChain, GENESIS, sealedFields,
 } from './engine/ledger.js';
+import { parseWindow, checkHoldout, WINDOW_EXAMPLE } from './engine/windows.js';
 
 export const issueStorageKey = (issueId) => `sa:issue:${issueId}`;
 export const INDEX_KEY = 'sa:index';
@@ -76,13 +77,21 @@ export function parseTrial(input) {
   };
 }
 
+/** A required date window: two dates in order, for example 2021-01-04..2023-12-29. */
+function windowText(value, name) {
+  const s = str(value, name, { maxLength: 100 });
+  if (!parseWindow(s)) throw new ValidationError(`${name} must be two dates in order, for example ${WINDOW_EXAMPLE}.`);
+  return s;
+}
+
 export function parseCandidate(input) {
   return {
     name: str(input.name, 'Strategy name', { maxLength: 120 }),
     hypothesis: str(input.hypothesis, 'Hypothesis', { maxLength: 1000 }),
     params: str(input.params, 'Parameters', { maxLength: 1000 }),
     successBar: str(input.successBar, 'Success bar', { maxLength: 200 }),
-    holdoutWindow: str(input.holdoutWindow, 'Holdout window', { maxLength: 100 }),
+    inSampleWindow: windowText(input.inSampleWindow, 'In-sample window'),
+    holdoutWindow: windowText(input.holdoutWindow, 'Holdout window'),
     maxLoss: str(input.maxLoss, 'Max loss', { maxLength: 100 }),
     killSwitchOwner: str(input.killSwitchOwner, 'Kill-switch owner', { maxLength: 120 }),
     rawSharpeAnn: num(input.rawSharpeAnn, 'Raw annualized Sharpe', { min: -20, max: 20 }),
@@ -108,7 +117,7 @@ export function sealStateOf(state) {
 
 export const SEALED_FIELDS = [
   ['name', 'Name'], ['hypothesis', 'Hypothesis'], ['params', 'Parameters'], ['successBar', 'Success bar'],
-  ['holdoutWindow', 'Holdout window'], ['maxLoss', 'Max loss'], ['killSwitchOwner', 'Kill-switch owner'],
+  ['inSampleWindow', 'In-sample window'], ['holdoutWindow', 'Holdout window'], ['maxLoss', 'Max loss'], ['killSwitchOwner', 'Kill-switch owner'],
 ];
 
 /** Sealed fields whose current value differs from what was sealed: [{ field, label, was, now }]. */
@@ -117,7 +126,7 @@ export function sealedChanges(seal, candidate) {
   let sealed;
   try { sealed = JSON.parse(seal.paramsCanonical); } catch (e) { return []; }
   return SEALED_FIELDS
-    .filter(([k]) => sealed[k] !== candidate[k])
+    .filter(([k]) => (sealed[k] ?? '') !== (candidate[k] ?? ''))
     .map(([k, label]) => ({ field: k, label, was: sealed[k] ?? null, now: candidate[k] ?? null }));
 }
 
@@ -140,6 +149,12 @@ export function computeVerdict(state, policy = DEFAULT_POLICY) {
     tradeCount: c.tradeCount,
     holdoutSharpeAnn: state.holdout ? state.holdout.sharpeAnn : null,
     sealState: sealStateOf(state),
+    holdoutCheck: checkHoldout({
+      inSampleWindow: c.inSampleWindow,
+      holdoutWindow: c.holdoutWindow,
+      sealedAt: state.seal ? state.seal.sealedAt : null,
+      holdoutEnteredAt: state.holdout ? state.holdout.enteredAt : null,
+    }),
     policy: policy || DEFAULT_POLICY,
   });
 }
@@ -388,11 +403,7 @@ export function createService({ store, now = () => new Date().toISOString(), onS
     async seal(issueId, by) {
       const state = await load(issueId);
       if (!state.candidate) throw new ValidationError('Save a candidate before sealing.');
-      const sealed = {
-        name: state.candidate.name, hypothesis: state.candidate.hypothesis, params: state.candidate.params,
-        successBar: state.candidate.successBar, holdoutWindow: state.candidate.holdoutWindow,
-        maxLoss: state.candidate.maxLoss, killSwitchOwner: state.candidate.killSwitchOwner,
-      };
+      const sealed = sealedFields(state.candidate);
       if (state.seal) state.sealHistory = [...state.sealHistory, state.seal];
       state.seal = {
         hash: sealHash(state.candidate),

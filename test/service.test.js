@@ -30,7 +30,7 @@ const BOB = 'acct-bob';
 
 const candidateInput = {
   name: 'Trend 60d', hypothesis: 'Momentum persists', params: 'lookback=60', successBar: 'DSR ≥ 95%',
-  holdoutWindow: '2024', maxLoss: '8%', killSwitchOwner: 'Risk', rawSharpeAnn: '1.9', observations: '756',
+  inSampleWindow: '2021-01-04..2023-12-29', holdoutWindow: '2024-01-02..2024-12-31', maxLoss: '8%', killSwitchOwner: 'Risk', rawSharpeAnn: '1.9', observations: '756',
   skew: '0', kurtosis: '3', tradeCount: '212', costsIncluded: true,
 };
 const trialInput = (s) => ({ params: 'p', dataWindow: '2021', sharpeAnn: s, observations: 252, tradeCount: 100, costsIncluded: true });

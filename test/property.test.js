@@ -22,7 +22,7 @@ function setup(put) {
 }
 
 const CANDIDATE = {
-  name: 'n', hypothesis: 'h', params: 'p', successBar: 'b', holdoutWindow: 'w', maxLoss: 'm', killSwitchOwner: 'k',
+  name: 'n', hypothesis: 'h', params: 'p', successBar: 'b', inSampleWindow: '2021-01..2023-12', holdoutWindow: '2024-01..2024-12', maxLoss: 'm', killSwitchOwner: 'k',
   rawSharpeAnn: 1.9, observations: 756, tradeCount: 212, costsIncluded: true,
 };
 const TRIAL = { params: 'p', dataWindow: 'w', sharpeAnn: 0.5, observations: 252, tradeCount: 40, costsIncluded: true };

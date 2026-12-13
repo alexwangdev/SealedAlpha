@@ -2,7 +2,7 @@
 // Trial Sharpes are rescaled so the ledger's sample SD is exactly 1.0 and the best trial
 // equals the candidate, which reproduces the spec's numbers.
 
-import { ledgerInit, appendTrial, sealHash, canonicalJSON } from './engine/ledger.js';
+import { ledgerInit, appendTrial, sealHash, sealedFields, canonicalJSON } from './engine/ledger.js';
 import { emptyIssueState } from './service.js';
 
 export const DEMO_AUTHOR = 'demo:overnight-agent';
@@ -60,11 +60,7 @@ function logAll(sharpes, now, paramsFor) {
 }
 
 function sealOf(candidate, trialCount, at) {
-  const sealed = {
-    name: candidate.name, hypothesis: candidate.hypothesis, params: candidate.params,
-    successBar: candidate.successBar, holdoutWindow: candidate.holdoutWindow,
-    maxLoss: candidate.maxLoss, killSwitchOwner: candidate.killSwitchOwner,
-  };
+  const sealed = sealedFields(candidate);
   return {
     hash: sealHash(candidate), sealedAt: at, sealedBy: DEMO_AUTHOR,
     paramsCanonical: canonicalJSON(sealed), trialCountAtSeal: trialCount, comment: null,
@@ -94,6 +90,7 @@ export function storyA(now) {
     name: `Overnight sweep winner #${best + 1}`,
     hypothesis: 'Short-horizon mean reversion in liquid large caps',
     params: `lookback=${10 + (best % 40)} z=${(1 + (best % 5) * 0.25).toFixed(2)}`,
+    inSampleWindow: '2021-01-04..2021-12-31',
     holdoutWindow: '2022-01-03..2022-12-30',
     rawSharpeAnn: 1.85,
     observations: 252,
@@ -111,6 +108,7 @@ function honestBase(now) {
     name: 'Trend 60d (pre-registered)',
     hypothesis: '60-day time-series momentum persists across futures markets',
     params: 'trend lookback=60 vol-target=10%',
+    inSampleWindow: '2021-01-04..2023-12-29',
     holdoutWindow: '2024-01-02..2024-12-31',
     rawSharpeAnn: 1.9,
     observations: 756,

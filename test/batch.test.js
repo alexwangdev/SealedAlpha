@@ -24,7 +24,7 @@ const toCsv = (rows) => [HEADER, ...rows.map((r) =>
   [`"${r.params.replace(/"/g, '""')}"`, r.dataWindow, r.sharpeAnn, r.observations, r.tradeCount, r.costsIncluded].join(','))].join('\n');
 
 const CANDIDATE = {
-  name: 'Sweep winner', hypothesis: 'h', params: 'lookback=20', successBar: 'b', holdoutWindow: '2022',
+  name: 'Sweep winner', hypothesis: 'h', params: 'lookback=20', successBar: 'b', inSampleWindow: '2021-01-04..2021-12-31', holdoutWindow: '2022-01-03..2022-12-30',
   maxLoss: '8%', killSwitchOwner: 'Risk', rawSharpeAnn: 1.85, observations: 252, tradeCount: 184, costsIncluded: true,
 };
 

@@ -86,7 +86,7 @@ function CandidateForm({ initial, onSubmit, busy }) {
   const c = initial || {};
   const [v, bind, set] = useFormState({
     name: c.name ?? '', hypothesis: c.hypothesis ?? '', params: c.params ?? '', successBar: c.successBar ?? 'Confidence it beats luck ≥ 95% and holdout Sharpe > 0',
-    holdoutWindow: c.holdoutWindow ?? '', maxLoss: c.maxLoss ?? '', killSwitchOwner: c.killSwitchOwner ?? '',
+    inSampleWindow: c.inSampleWindow ?? '', holdoutWindow: c.holdoutWindow ?? '', maxLoss: c.maxLoss ?? '', killSwitchOwner: c.killSwitchOwner ?? '',
     rawSharpeAnn: c.rawSharpeAnn ?? '', observations: c.observations ?? '', skew: c.skew ?? 0, kurtosis: c.kurtosis ?? 3,
     tradeCount: c.tradeCount ?? '', costsIncluded: c.costsIncluded ?? true,
     effectiveTrials: c.effectiveTrials ?? '', effectiveTrialsReason: c.effectiveTrialsReason ?? '',
@@ -94,13 +94,17 @@ function CandidateForm({ initial, onSubmit, busy }) {
   return (
     <Stack space="space.100">
       <Heading size="xsmall">Candidate</Heading>
-      <Text>Name, hypothesis, parameters, success bar, holdout window, max loss and kill-switch owner are sealed. Changing them after sealing voids the verdict.</Text>
+      <Text>Name, hypothesis, parameters, success bar, in-sample and holdout windows, max loss and kill-switch owner are sealed. Changing them after sealing voids the verdict.</Text>
       <Field label="Strategy name" {...bind('name')} />
       <Field label="Hypothesis" multiline {...bind('hypothesis')} />
       <Field label="Parameters" {...bind('params')} />
       <Field label="Success bar" {...bind('successBar')} />
       <Inline space="space.100">
-        <Field label="Holdout window" {...bind('holdoutWindow')} />
+        <Field label="In-sample window (fitted on)" placeholder="2021-01-04..2023-12-29" {...bind('inSampleWindow')} />
+        <Field label="Holdout window (not fitted on)" placeholder="2024-01-02..2024-12-31" {...bind('holdoutWindow')} />
+      </Inline>
+      <Text><Em>Two dates each. The holdout must not overlap the in-sample window, and its result can only be entered after the seal and after the holdout window ends.</Em></Text>
+      <Inline space="space.100">
         <Field label="Max loss" {...bind('maxLoss')} />
         <Field label="Kill-switch owner" {...bind('killSwitchOwner')} />
       </Inline>

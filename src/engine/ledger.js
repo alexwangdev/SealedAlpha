@@ -93,6 +93,14 @@ export function verifyChain(entries, expectedHead, checkpoint = { baseHash: GENE
  * Any edit to these fields changes the hash, which the verdict engine reports as VOID.
  */
 export function sealHash(candidate) {
+  return sha256Hex(canonicalJSON(sealedFields(candidate)));
+}
+
+/**
+ * The sealed subset of a candidate. The in-sample window joined later (F8), so it is included only
+ * when present: records sealed before it existed keep their hash.
+ */
+export function sealedFields(candidate) {
   const sealed = {
     name: candidate.name,
     hypothesis: candidate.hypothesis,
@@ -102,7 +110,8 @@ export function sealHash(candidate) {
     maxLoss: candidate.maxLoss,
     killSwitchOwner: candidate.killSwitchOwner,
   };
-  return sha256Hex(canonicalJSON(sealed));
+  if (candidate.inSampleWindow) sealed.inSampleWindow = candidate.inSampleWindow;
+  return sealed;
 }
 
 /**

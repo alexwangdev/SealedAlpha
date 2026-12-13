@@ -29,6 +29,7 @@ export function barText(bar) {
  * @param {number} input.tradeCount
  * @param {number|null} [input.holdoutSharpeAnn] null until the holdout is entered
  * @param {'valid'|'mismatch'|'trials-after-seal'|'missing'} input.sealState
+ * @param {{failures: string[], notes: string[]}} [input.holdoutCheck] date checks from windows.checkHoldout
  * @param {{confidenceBar?: number, minTrades?: number, minObservations?: number}} [input.policy]
  *        thresholds; each defaults to DSR_BAR, MIN_TRADES, MIN_OBSERVATIONS
  */
@@ -107,11 +108,13 @@ export function evaluateVerdict(input) {
       skew: input.skew ?? 0, kurtosis: input.kurtosis ?? 3, bar: BAR,
     });
   }
-  const detail = describeDsr(input, N, nEff, sd, threshold, dsrResult, dispersionLabel, effectiveNote);
+  const holdoutCheck = input.holdoutCheck || { failures: [], notes: [] };
+  const detail = [...describeDsr(input, N, nEff, sd, threshold, dsrResult, dispersionLabel, effectiveNote), ...holdoutCheck.notes];
 
   // 2. FAIL (definitive): failures that do not depend on the holdout being entered.
   //    A DSR shortfall counts only when the sample is long enough for the estimate to be reliable.
   const failures = [];
+  failures.push(...holdoutCheck.failures);
   if (!input.costsIncluded) failures.push('Costs are not included in the backtest.');
   if (input.tradeCount < MIN_T) {
     failures.push(`Only ${input.tradeCount} trades; at least ${MIN_T} are needed.`);
