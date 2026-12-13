@@ -1,0 +1,26 @@
+modules:
+  jira:issuePanel:
+    - key: sealed-alpha-issue-panel
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: Sealed Alpha
+      icon: resource:icons;sealed-alpha.svg
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: panel
+    path: src/frontend/panel.jsx
+  - key: icons
+    path: static/icons
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/7be389f2-2a3c-45ec-8415-5389b9c069a9
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work

@@ -1,11 +1,11 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { normCdf, normInv, welfordInit, welfordAdd, welfordSampleSd } from '../src/stats.js';
-import { luckThreshold, deflatedSharpe } from '../src/dsr.js';
-import { evaluateVerdict } from '../src/verdict.js';
+import { normCdf, normInv, welfordInit, welfordAdd, welfordSampleSd } from '../src/engine/stats.js';
+import { luckThreshold, deflatedSharpe } from '../src/engine/dsr.js';
+import { evaluateVerdict } from '../src/engine/verdict.js';
 import {
   canonicalJSON, ledgerInit, appendTrial, trialSharpeSd, verifyChain, sealHash, validateOverride, chainHash, GENESIS,
-} from '../src/ledger.js';
+} from '../src/engine/ledger.js';
 
 const near = (actual, expected, tol, msg) =>
   assert.ok(Math.abs(actual - expected) <= tol, `${msg ?? ''} expected ~${expected}, got ${actual}`);

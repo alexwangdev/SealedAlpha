@@ -1,12 +1,21 @@
 {
   "name": "sealed-alpha",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Sealed Alpha: trial ledger and deflated-Sharpe verdict engine for backtest governance.",
+  "description": "Sealed Alpha: trial ledger and deflated-Sharpe verdict engine for backtest governance, as a Jira Forge app.",
   "type": "module",
-  "main": "src/verdict.js",
+  "main": "src/index.js",
   "scripts": {
-    "test": "node --test test/engine.test.js"
+    "test": "node --test test/engine.test.js test/service.test.js",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/kvs": "^2.1.4",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.2.0"
   },
   "license": "UNLICENSED"
 }

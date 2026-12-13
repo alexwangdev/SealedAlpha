@@ -1,0 +1,8 @@
+# Secrets and local credentials: never commit
+env.txt
+.env
+.env.*
+*.token
+
+# Dependencies and build output
+node_modules/

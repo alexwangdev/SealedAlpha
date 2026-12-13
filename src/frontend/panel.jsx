@@ -1,0 +1,360 @@
+import React, { useEffect, useState } from 'react';
+import ForgeReconciler, {
+  Box, Stack, Inline, Heading, Text, Strong, Em, Lozenge, Button, ButtonGroup, ProgressBar,
+  SectionMessage, Textfield, TextArea, Label, Checkbox, Spinner, DynamicTable, Code, User,
+} from '@forge/react';
+import { invoke } from '@forge/bridge';
+
+const DEMO_PREFIX = 'demo:';
+
+const VERDICT_APPEARANCE = { PASS: 'success', FAIL: 'removed', VOID: 'moved', INCONCLUSIVE: 'inprogress' };
+const SEAL_LABEL = {
+  missing: ['NOT SEALED', 'default'],
+  valid: ['SEALED', 'success'],
+  mismatch: ['SEAL BROKEN — parameters changed', 'removed'],
+  'trials-after-seal': ['SEAL STALE — trials logged after seal', 'removed'],
+};
+
+const pct = (x) => (x === null || x === undefined ? '—' : `${Math.round(x * 100)}%`);
+const fx = (x, d = 2) => (x === null || x === undefined ? '—' : Number(x).toFixed(d));
+
+function Person({ id }) {
+  if (!id) return <Text>—</Text>;
+  if (id.startsWith(DEMO_PREFIX)) return <Text><Em>Overnight sweep agent (demo)</Em></Text>;
+  return <User accountId={id} />;
+}
+
+function Field({ id, label, value, onChange, placeholder, multiline }) {
+  return (
+    <Stack space="space.050">
+      <Label labelFor={id}>{label}</Label>
+      {multiline ? (
+        <TextArea id={id} value={value ?? ''} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      ) : (
+        <Textfield id={id} value={value ?? ''} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </Stack>
+  );
+}
+
+function useFormState(initial) {
+  const [values, setValues] = useState(initial);
+  const bind = (key) => ({ id: `sa-${key}`, value: values[key], onChange: (v) => setValues((s) => ({ ...s, [key]: v })) });
+  return [values, bind, setValues];
+}
+
+// ---------- forms ----------
+
+function TrialForm({ onSubmit, busy }) {
+  const [v, bind, set] = useFormState({ params: '', dataWindow: '', sharpeAnn: '', observations: '252', tradeCount: '', costsIncluded: true });
+  return (
+    <Stack space="space.100">
+      <Heading size="xsmall">Log a trial (failures too — trials cannot be deleted)</Heading>
+      <Field label="Parameters summary" placeholder="lookback=20 z=1.5" {...bind('params')} />
+      <Field label="Data window" placeholder="2021-01-04..2021-12-31" {...bind('dataWindow')} />
+      <Inline space="space.100">
+        <Field label="Annualized Sharpe" placeholder="0.84" {...bind('sharpeAnn')} />
+        <Field label="Observations (days)" {...bind('observations')} />
+        <Field label="Trades" {...bind('tradeCount')} />
+      </Inline>
+      <Checkbox label="Costs included" isChecked={v.costsIncluded} onChange={(e) => set((s) => ({ ...s, costsIncluded: !!e.target.checked }))} />
+      <Button appearance="primary" isDisabled={busy} onClick={() => onSubmit(v)}>Log trial</Button>
+    </Stack>
+  );
+}
+
+function CandidateForm({ initial, onSubmit, busy }) {
+  const c = initial || {};
+  const [v, bind, set] = useFormState({
+    name: c.name ?? '', hypothesis: c.hypothesis ?? '', params: c.params ?? '', successBar: c.successBar ?? 'Confidence it beats luck ≥ 95% and holdout Sharpe > 0',
+    holdoutWindow: c.holdoutWindow ?? '', maxLoss: c.maxLoss ?? '', killSwitchOwner: c.killSwitchOwner ?? '',
+    rawSharpeAnn: c.rawSharpeAnn ?? '', observations: c.observations ?? '', skew: c.skew ?? 0, kurtosis: c.kurtosis ?? 3,
+    tradeCount: c.tradeCount ?? '', costsIncluded: c.costsIncluded ?? true,
+    effectiveTrials: c.effectiveTrials ?? '', effectiveTrialsReason: c.effectiveTrialsReason ?? '',
+  });
+  return (
+    <Stack space="space.100">
+      <Heading size="xsmall">Candidate</Heading>
+      <Text>Name, hypothesis, parameters, success bar, holdout window, max loss and kill-switch owner are sealed. Changing them after sealing voids the verdict.</Text>
+      <Field label="Strategy name" {...bind('name')} />
+      <Field label="Hypothesis" multiline {...bind('hypothesis')} />
+      <Field label="Parameters" {...bind('params')} />
+      <Field label="Success bar" {...bind('successBar')} />
+      <Inline space="space.100">
+        <Field label="Holdout window" {...bind('holdoutWindow')} />
+        <Field label="Max loss" {...bind('maxLoss')} />
+        <Field label="Kill-switch owner" {...bind('killSwitchOwner')} />
+      </Inline>
+      <Inline space="space.100">
+        <Field label="Raw annualized Sharpe" {...bind('rawSharpeAnn')} />
+        <Field label="Observations (days)" {...bind('observations')} />
+        <Field label="Trades" {...bind('tradeCount')} />
+      </Inline>
+      <Inline space="space.100">
+        <Field label="Skew" {...bind('skew')} />
+        <Field label="Kurtosis" {...bind('kurtosis')} />
+      </Inline>
+      <Checkbox label="Costs included" isChecked={v.costsIncluded} onChange={(e) => set((s) => ({ ...s, costsIncluded: !!e.target.checked }))} />
+      <Inline space="space.100">
+        <Field label="Effective trials (optional, ≤ trials logged)" {...bind('effectiveTrials')} />
+        <Field label="Reason (required with effective trials)" {...bind('effectiveTrialsReason')} />
+      </Inline>
+      <Button appearance="primary" isDisabled={busy} onClick={() => onSubmit(v)}>Save candidate</Button>
+    </Stack>
+  );
+}
+
+function HoldoutForm({ onSubmit, busy }) {
+  const [v, bind] = useFormState({ holdoutSharpeAnn: '' });
+  return (
+    <Stack space="space.100">
+      <Heading size="xsmall">Enter holdout result</Heading>
+      <Field label="Holdout annualized Sharpe" {...bind('holdoutSharpeAnn')} />
+      <Button appearance="primary" isDisabled={busy} onClick={() => onSubmit(v)}>Record holdout</Button>
+    </Stack>
+  );
+}
+
+function OverrideForm({ onSubmit, busy }) {
+  const [v, bind] = useFormState({ reason: '' });
+  return (
+    <Stack space="space.100">
+      <SectionMessage appearance="error" title="Override the gate">
+        <Text>An override is recorded permanently, hash-chained, and shown in red on this issue forever. It does not change the verdict. You cannot override a strategy you authored.</Text>
+      </SectionMessage>
+      <Field label="Reason (required)" multiline {...bind('reason')} />
+      <Button appearance="danger" isDisabled={busy} onClick={() => onSubmit(v)}>Record override</Button>
+    </Stack>
+  );
+}
+
+// ---------- sections ----------
+
+function Bars({ verdict }) {
+  const raw = Math.max(0, verdict.rawSharpeAnn);
+  const bar = Math.max(0, verdict.threshold);
+  const scale = Math.max(raw, bar, 0.1) * 1.15;
+  return (
+    <Stack space="space.100">
+      <Text>Raw Sharpe <Strong>{fx(verdict.rawSharpeAnn)}</Strong></Text>
+      <ProgressBar value={raw / scale} ariaLabel="Raw Sharpe" />
+      <Text>
+        Luck threshold after {verdict.effectiveTrials} {verdict.effectiveTrials === 1 ? 'try' : 'tries'}{' '}
+        <Strong>{fx(verdict.threshold)}</Strong>{' '}
+        <Em>({verdict.dispersionLabel}, SD {fx(verdict.dispersion)})</Em>
+      </Text>
+      <ProgressBar value={bar / scale} appearance="inverse" ariaLabel="Luck threshold" />
+      <Text>
+        Confidence it beats luck: <Strong>{pct(verdict.confidence)}</Strong> (needs ≥ 95%)
+      </Text>
+    </Stack>
+  );
+}
+
+function SealStatus({ view }) {
+  const [label, appearance] = SEAL_LABEL[view.sealState];
+  const s = view.seal;
+  return (
+    <Stack space="space.050">
+      <Inline space="space.100" alignBlock="center">
+        <Lozenge appearance={appearance} isBold>{label}</Lozenge>
+        {s && <Code>{s.hash.slice(0, 16)}…</Code>}
+      </Inline>
+      {view.sealState === 'missing' && <Text>Seal the criteria before the holdout.</Text>}
+      {s && (
+        <Inline space="space.050" alignBlock="center">
+          <Text>Sealed with {s.trialCountAtSeal} trials logged, by</Text>
+          <Person id={s.sealedBy} />
+          <Text>
+            {s.comment && s.comment.ok ? '· hash posted as a Jira comment' : s.comment ? '· Jira comment failed, seal still recorded' : ''}
+          </Text>
+        </Inline>
+      )}
+      {view.holdout && <Text>Holdout Sharpe <Strong>{fx(view.holdout.sharpeAnn)}</Strong> entered after seal.</Text>}
+    </Stack>
+  );
+}
+
+function Overrides({ view }) {
+  if (!view.overrideLog || view.overrideLog.length === 0) return null;
+  return (
+    <Stack space="space.100">
+      {view.overrideLog.map((o, i) => {
+        const active = view.overrideActive && i === view.overrideLog.length - 1;
+        return (
+          <SectionMessage key={o.hash} appearance="error" title={active ? 'OVERRIDDEN — gate opened by an independent approver' : 'OVERRIDE (stale: record changed since)'}>
+            <Inline space="space.050" alignBlock="center">
+              <Text>Verdict was {o.verdict}. Approved by</Text>
+              <Person id={o.by} />
+              <Text>on {o.at.slice(0, 10)}.</Text>
+            </Inline>
+            <Text>Reason: {o.reason}</Text>
+            <Code>{o.hash.slice(0, 16)}…</Code>
+          </SectionMessage>
+        );
+      })}
+    </Stack>
+  );
+}
+
+function RecentTrials({ trials }) {
+  if (!trials.recent.length) return null;
+  const head = { cells: [{ key: 'n', content: '#' }, { key: 's', content: 'Sharpe' }, { key: 'p', content: 'Parameters' }, { key: 'c', content: 'Costs' }] };
+  const rows = trials.recent.map((t) => ({
+    key: String(t.index),
+    cells: [
+      { key: 'n', content: String(t.index) },
+      { key: 's', content: fx(t.sharpeAnn) },
+      { key: 'p', content: t.params },
+      { key: 'c', content: t.costsIncluded ? 'yes' : 'no' },
+    ],
+  }));
+  return (
+    <Stack space="space.050">
+      <Heading size="xsmall">Most recent trials</Heading>
+      <DynamicTable head={head} rows={rows} />
+      <Text>Ledger head <Code>{trials.chainHead.slice(0, 16)}…</Code></Text>
+    </Stack>
+  );
+}
+
+function DemoButtons({ onLoad, busy }) {
+  return (
+    <ButtonGroup>
+      <Button isDisabled={busy} onClick={() => onLoad('A')}>Load demo A: agent's winner</Button>
+      <Button isDisabled={busy} onClick={() => onLoad('B')}>Load demo B: honest one</Button>
+      <Button isDisabled={busy} onClick={() => onLoad('C')}>Load demo C: goalpost move</Button>
+    </ButtonGroup>
+  );
+}
+
+// ---------- app ----------
+
+const App = () => {
+  const [view, setView] = useState(null);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState(null);
+
+  const call = async (name, payload, after) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await invoke(name, payload);
+      if (!res || !res.ok) {
+        setError((res && res.error) || 'Something went wrong.');
+      } else {
+        setView(res.view);
+        if (res.notice) setNotice(res.notice);
+        if (after) after();
+      }
+    } catch (e) {
+      setError('Sealed Alpha could not reach its backend. Reload the issue and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => { call('getView'); }, []);
+
+  if (!view && !error) return <Spinner label="Loading Sealed Alpha" />;
+
+  const closeForm = () => setForm(null);
+  const forms = (
+    <>
+      {form === 'trial' && <TrialForm busy={busy} onSubmit={(v) => call('logTrial', v, closeForm)} />}
+      {form === 'candidate' && <CandidateForm busy={busy} initial={view && view.candidate} onSubmit={(v) => call('saveCandidate', v, closeForm)} />}
+      {form === 'holdout' && <HoldoutForm busy={busy} onSubmit={(v) => call('enterHoldout', v, closeForm)} />}
+      {form === 'override' && <OverrideForm busy={busy} onSubmit={(v) => call('recordOverride', v, closeForm)} />}
+    </>
+  );
+  const messages = (
+    <>
+      {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
+      {notice && <SectionMessage appearance="information"><Text>{notice}</Text></SectionMessage>}
+    </>
+  );
+
+  if (!view) return messages;
+
+  if (view.empty) {
+    return (
+      <Stack space="space.200">
+        {messages}
+        <Heading size="medium">No trials logged. How many tries did it take?</Heading>
+        <Text>Log every backtest variant, including the failures. The bar is not zero: it is the best Sharpe that luck alone would produce after that many tries.</Text>
+        <ButtonGroup>
+          <Button appearance="primary" onClick={() => setForm(form === 'trial' ? null : 'trial')}>Log a trial</Button>
+          <Button onClick={() => setForm(form === 'candidate' ? null : 'candidate')}>Record candidate</Button>
+        </ButtonGroup>
+        {forms}
+        <Text><Strong>Or load a demo story:</Strong></Text>
+        <DemoButtons busy={busy} onLoad={(story) => call('loadDemo', { story })} />
+      </Stack>
+    );
+  }
+
+  const v = view.verdict;
+  const toggle = (name) => setForm(form === name ? null : name);
+
+  return (
+    <Stack space="space.200">
+      {messages}
+      <Inline space="space.200" alignBlock="center" spread="space-between">
+        <Stack space="space.0">
+          <Text>How many tries did it take?</Text>
+          <Heading size="xlarge">{view.trials.count} {view.trials.count === 1 ? 'try' : 'tries'}</Heading>
+        </Stack>
+        {v ? (
+          <Lozenge appearance={VERDICT_APPEARANCE[v.verdict]} isBold>{v.verdict}</Lozenge>
+        ) : (
+          <Lozenge>NO CANDIDATE</Lozenge>
+        )}
+      </Inline>
+
+      {view.candidate && (
+        <Inline space="space.050" alignBlock="center">
+          <Text><Strong>{view.candidate.name}</Strong> · author</Text>
+          <Person id={view.author} />
+        </Inline>
+      )}
+
+      {v && v.verdict !== 'VOID' && <Bars verdict={v} />}
+
+      {v && (
+        <Stack space="space.050">
+          {v.reasons.map((r, i) => <Text key={i}>• {r}</Text>)}
+        </Stack>
+      )}
+      {!v && <Text>Record the candidate you want judged to get a verdict.</Text>}
+
+      <SealStatus view={view} />
+      <Overrides view={view} />
+
+      <ButtonGroup>
+        <Button onClick={() => toggle('trial')}>Log trial</Button>
+        <Button onClick={() => toggle('candidate')}>{view.candidate ? 'Edit candidate' : 'Record candidate'}</Button>
+        <Button isDisabled={busy || !view.candidate} onClick={() => call('seal')}>
+          {view.seal ? 'Reseal' : 'Seal candidate'}
+        </Button>
+        <Button isDisabled={view.sealState !== 'valid' || !!view.holdout} onClick={() => toggle('holdout')}>Enter holdout</Button>
+        {view.canOverride && <Button appearance="danger" onClick={() => toggle('override')}>Override…</Button>}
+      </ButtonGroup>
+      {forms}
+
+      <RecentTrials trials={view.trials} />
+      <Stack space="space.050">
+        <Text><Em>Replace this issue's record with a demo story:</Em></Text>
+        <DemoButtons busy={busy} onLoad={(story) => call('loadDemo', { story })} />
+      </Stack>
+    </Stack>
+  );
+};
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);
