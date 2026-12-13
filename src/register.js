@@ -1,0 +1,72 @@
+// Forge resolver for the jira:globalPage register. The index lists every issue with a record;
+// Jira itself (asUser search) decides which of them the viewer may see. Rows are computed live
+// from stored records with the same functions the panel uses, so the numbers match exactly.
+
+import ResolverModule from '@forge/resolver';
+import { kvs } from '@forge/kvs';
+import { asUser, route } from '@forge/api';
+import { createService, ValidationError } from './service.js';
+import { thresholdExplorer } from './engine/dsr.js';
+
+const Resolver = ResolverModule.default ?? ResolverModule;
+const service = createService({ store: { get: (k) => kvs.get(k), set: (k, v) => kvs.set(k, v) } });
+
+export const REGISTER_CAP = 200;
+const SEARCH_BATCH = 100;
+
+/** Of the given issue ids, the ones the current user can see, with their keys. Fails closed. */
+export async function visibleIssues(ids, search) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += SEARCH_BATCH) {
+    const batch = ids.slice(i, i + SEARCH_BATCH).filter((id) => /^[0-9]+$/.test(id));
+    if (!batch.length) continue;
+    const issues = await search(batch);
+    for (const it of issues) out.push({ id: String(it.id), key: it.key });
+  }
+  return out;
+}
+
+async function searchAsUser(ids) {
+  const res = await asUser().requestJira(route`/rest/api/3/search/jql`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jql: `id in (${ids.join(',')})`, fields: ['key'], maxResults: SEARCH_BATCH }),
+  });
+  if (!res.ok) throw new Error(`issue search failed: ${res.status}`);
+  const json = await res.json();
+  return json.issues || [];
+}
+
+const resolver = new Resolver();
+
+resolver.define('getRegister', async () => {
+  try {
+    const index = await service.index();
+    const ids = Object.keys(index);
+    const capped = ids.slice(0, REGISTER_CAP);
+    const issues = await visibleIssues(capped, searchAsUser);
+    const rows = await service.register(issues);
+    return {
+      ok: true,
+      rows,
+      totalRecords: ids.length,
+      capped: ids.length > REGISTER_CAP,
+      hidden: capped.length - issues.length,
+    };
+  } catch (e) {
+    console.error('Sealed Alpha register error', e);
+    return { ok: false, error: 'Sealed Alpha could not load the register. Nothing is shown rather than an unchecked list.' };
+  }
+});
+
+resolver.define('explore', async (req) => {
+  try {
+    const p = req.payload || {};
+    return { ok: true, ...thresholdExplorer(p.n, p.sd) };
+  } catch (e) {
+    if (e instanceof RangeError || e instanceof ValidationError) return { ok: false, error: e.message };
+    return { ok: false, error: 'Could not compute the threshold.' };
+  }
+});
+
+export const handler = resolver.getDefinitions();

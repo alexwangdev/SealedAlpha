@@ -8,7 +8,7 @@ import { asApp, route } from '@forge/api';
 // @forge/resolver is CommonJS with `exports.default = Resolver`. Under "type": "module" the default
 // import is the whole exports object, so take `.default` when present (works with either interop).
 const Resolver = ResolverModule.default ?? ResolverModule;
-import { createService, ValidationError } from './service.js';
+import { createService, ValidationError, issueRef } from './service.js';
 import { STORIES } from './demo.js';
 
 const store = {
@@ -22,7 +22,8 @@ function contextOf(req) {
   const accountId = req.context && req.context.accountId;
   if (!issue || !issue.id) throw new ValidationError('Sealed Alpha must be opened from a Jira issue.');
   if (!accountId) throw new ValidationError('Sealed Alpha could not identify the current user.');
-  return { issueId: String(issue.id), accountId };
+  // issueId carries the key too, so the register can link to it; the service accepts { id, key }.
+  return { issueId: { id: String(issue.id), key: issue.key ? String(issue.key) : null }, accountId };
 }
 
 /** Wrap a handler so the panel always gets { ok, view?, error?, notice? }. */
@@ -66,7 +67,7 @@ function sealCommentBody(seal, demo) {
 /** Post the seal hash as a Jira comment; record the result. Never throws. */
 async function publishSeal(issueId, seal, demo) {
   try {
-    const res = await asApp().requestJira(route`/rest/api/3/issue/${issueId}/comment`, {
+    const res = await asApp().requestJira(route`/rest/api/3/issue/${issueRef(issueId).id}/comment`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(sealCommentBody(seal, demo)),

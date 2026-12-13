@@ -166,7 +166,7 @@ export function createActions(deps) {
       if (!editable) throw new ValidationError(`You do not have permission to edit ${key}, so the trial was not logged.`);
       const before = await service.load(issueId);
       const sealBefore = sealStateOf(before);
-      const view = await service.logTrial(issueId, caller, payload || {});
+      const view = await service.logTrial({ id: issueId, key }, caller, payload || {});
       const after = await service.load(issueId);
       const warnings = [];
       if (sealBefore === 'valid' && sealStateOf(after) !== 'valid') {

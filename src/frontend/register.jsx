@@ -1,0 +1,154 @@
+import React, { useEffect, useState } from 'react';
+import ForgeReconciler, {
+  Stack, Inline, Heading, Text, Strong, Em, Lozenge, Button, SectionMessage, Textfield, Label,
+  Spinner, DynamicTable, Link, Tabs, Tab, TabList, TabPanel,
+} from '@forge/react';
+import { invoke } from '@forge/bridge';
+
+const VERDICT_APPEARANCE = { PASS: 'success', FAIL: 'removed', VOID: 'moved', INCONCLUSIVE: 'inprogress' };
+const SEAL_LABEL = { missing: 'NOT SEALED', valid: 'SEALED', mismatch: 'SEAL BROKEN', 'trials-after-seal': 'SEAL STALE' };
+const pct = (x) => (x === null || x === undefined ? '—' : `${Math.round(x * 100)}%`);
+const fx = (x, d = 2) => (x === null || x === undefined ? '—' : Number(x).toFixed(d));
+
+function Register({ data }) {
+  const rows = data.rows;
+  if (!rows.length) {
+    return (
+      <SectionMessage appearance="information" title="No strategies yet">
+        <Text>Open any work item, click the Apps icon under its title and choose Sealed Alpha. Then click Load demo A, B or C, or log your first trial. Strategies appear here, worst first.</Text>
+      </SectionMessage>
+    );
+  }
+  const head = {
+    cells: ['Work item', 'Candidate', 'Tries', 'Raw Sharpe', 'Luck threshold', 'Confidence', 'Verdict', 'Seal', 'Override']
+      .map((c) => ({ key: c, content: c })),
+  };
+  const body = rows.map((r) => ({
+    key: r.issueId,
+    cells: [
+      { key: 'k', content: r.issueKey ? <Link href={`/browse/${r.issueKey}`}>{r.issueKey}</Link> : r.issueId },
+      { key: 'n', content: r.name ?? '—' },
+      { key: 't', content: String(r.tries) },
+      { key: 'r', content: fx(r.rawSharpeAnn) },
+      { key: 'h', content: r.verdict === 'VOID' ? '—' : fx(r.threshold) },
+      { key: 'c', content: pct(r.confidence) },
+      { key: 'v', content: r.verdict ? <Lozenge appearance={VERDICT_APPEARANCE[r.verdict]} isBold>{r.verdict}</Lozenge> : <Lozenge>NO CANDIDATE</Lozenge> },
+      { key: 's', content: SEAL_LABEL[r.sealState] },
+      { key: 'o', content: r.overrideActive ? <Lozenge appearance="removed" isBold>OVERRIDDEN</Lozenge> : (r.overrideCount ? 'stale' : '—') },
+    ],
+  }));
+  return (
+    <Stack space="space.100">
+      <Text>Sorted by confidence it beats luck, worst first. Confidence needs ≥ 95%. Numbers are computed live, the same way as on each work item's panel.</Text>
+      <DynamicTable head={head} rows={body} />
+      {data.capped && <Text><Em>Showing the first 200 of {data.totalRecords} records.</Em></Text>}
+      {data.hidden > 0 && <Text><Em>{data.hidden} record(s) are on work items you can't see and are not shown.</Em></Text>}
+    </Stack>
+  );
+}
+
+function Audit({ rows }) {
+  if (!rows.length) return <Text>No records to verify yet.</Text>;
+  const broken = rows.filter((r) => !r.audit.ok);
+  const head = { cells: ['Work item', 'Trial chain', 'Entries verified', 'Checkpoint', 'Override chain'].map((c) => ({ key: c, content: c })) };
+  const body = rows.map((r) => {
+    const t = r.audit.trials;
+    return {
+      key: r.issueId,
+      cells: [
+        { key: 'k', content: r.issueKey ?? r.issueId },
+        { key: 't', content: t.ok ? <Lozenge appearance="success">VERIFIED</Lozenge> : <Lozenge appearance="removed" isBold>BROKEN at #{t.brokenAt}</Lozenge> },
+        { key: 'n', content: t.ok ? `#${t.checkpointCount + 1}–#${t.lastIndex}` : t.reason },
+        { key: 'c', content: t.checkpointCount ? `after #${t.checkpointCount} (${t.checkpointHash.slice(0, 12)}…)` : 'genesis' },
+        { key: 'o', content: r.audit.overrides.ok ? `${r.audit.overrides.count} verified` : <Lozenge appearance="removed" isBold>BROKEN</Lozenge> },
+      ],
+    };
+  });
+  return (
+    <Stack space="space.100">
+      <SectionMessage appearance={broken.length ? 'error' : 'success'}>
+        <Text>
+          {broken.length
+            ? `${broken.length} of ${rows.length} record(s) failed chain verification.`
+            : `All ${rows.length} record(s) verified: each stored trial segment links to its checkpoint and to the ledger head.`}
+        </Text>
+      </SectionMessage>
+      <DynamicTable head={head} rows={body} />
+      <Text><Em>Storage keeps the latest 100 trials per work item plus a checkpoint hash. Trials before the checkpoint can't be re-verified from storage; the seal and override hashes in Jira comments are the external anchors.</Em></Text>
+    </Stack>
+  );
+}
+
+function Explorer() {
+  const [n, setN] = useState('100');
+  const [sd, setSd] = useState('1.0');
+  const [res, setRes] = useState(null);
+  const [err, setErr] = useState(null);
+  const run = async () => {
+    setErr(null);
+    const r = await invoke('explore', { n: Number(n), sd: Number(sd) });
+    if (r && r.ok) setRes(r); else { setRes(null); setErr((r && r.error) || 'Could not compute.'); }
+  };
+  useEffect(() => { run(); }, []);
+  const head = { cells: [{ key: 'n', content: 'Tries (N)' }, { key: 't', content: 'Luck threshold (annualized Sharpe)' }] };
+  return (
+    <Stack space="space.150">
+      <Text>The best Sharpe that pure luck produces after N independent tries, given how spread out the tries' Sharpes are. A real result has to clear this bar, not zero.</Text>
+      <Inline space="space.200" alignBlock="end">
+        <Stack space="space.050"><Label labelFor="sa-n">Tries N (1–100000)</Label><Textfield id="sa-n" value={n} onChange={(e) => setN(e.target.value)} /></Stack>
+        <Stack space="space.050"><Label labelFor="sa-sd">Trial-Sharpe SD</Label><Textfield id="sa-sd" value={sd} onChange={(e) => setSd(e.target.value)} /></Stack>
+        <Button appearance="primary" onClick={run}>Compute</Button>
+      </Inline>
+      {err && <SectionMessage appearance="error"><Text>{err}</Text></SectionMessage>}
+      {res && (
+        <Stack space="space.100">
+          <Heading size="small">After {res.n} {res.n === 1 ? 'try' : 'tries'}, luck alone reaches about {fx(res.threshold)}</Heading>
+          <DynamicTable head={head} rows={res.table.map((r) => ({ key: String(r.n), cells: [{ key: 'n', content: String(r.n) }, { key: 't', content: fx(r.threshold) }] }))} />
+          <Text><Em>Independent tries. Correlated variants have a lower effective N.</Em></Text>
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
+const App = () => {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const load = async () => {
+    setError(null);
+    try {
+      const r = await invoke('getRegister');
+      if (r && r.ok) setData(r); else setError((r && r.error) || 'Could not load the register.');
+    } catch (e) {
+      setError('Sealed Alpha could not reach its backend. Reload the page and try again.');
+    }
+  };
+  useEffect(() => { load(); }, []);
+
+  return (
+    <Stack space="space.200">
+      <Inline space="space.200" alignBlock="center" spread="space-between">
+        <Heading size="large">Sealed Alpha — How many tries did it take?</Heading>
+        <Button onClick={load}>Refresh</Button>
+      </Inline>
+      {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
+      <Tabs id="sa-tabs">
+        <TabList>
+          <Tab>Register</Tab>
+          <Tab>Luck-threshold explorer</Tab>
+          <Tab>Audit</Tab>
+        </TabList>
+        <TabPanel>{data ? <Register data={data} /> : (!error && <Spinner label="Loading register" />)}</TabPanel>
+        <TabPanel><Explorer /></TabPanel>
+        <TabPanel>{data ? <Audit rows={data.rows} /> : (!error && <Spinner label="Loading audit" />)}</TabPanel>
+      </Tabs>
+      <Text><Strong>Decision support for strategy governance, not investment advice.</Strong></Text>
+    </Stack>
+  );
+};
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);

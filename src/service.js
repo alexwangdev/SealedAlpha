@@ -5,7 +5,7 @@
 
 import { evaluateVerdict } from './engine/verdict.js';
 import {
-  ledgerInit, appendTrial, trialSharpeSd, sealHash, canonicalJSON, chainHash, validateOverride, GENESIS,
+  ledgerInit, appendTrial, trialSharpeSd, sealHash, canonicalJSON, chainHash, validateOverride, verifyChain, GENESIS,
 } from './engine/ledger.js';
 
 export const issueStorageKey = (issueId) => `sa:issue:${issueId}`;
@@ -13,6 +13,12 @@ export const INDEX_KEY = 'sa:index';
 const PANEL_RECENT = 10;
 
 export class ValidationError extends Error {}
+
+/** Issue reference: a bare id (string or number) or { id, key }. */
+export function issueRef(issue) {
+  if (issue && typeof issue === 'object') return { id: String(issue.id), key: issue.key ? String(issue.key) : null };
+  return { id: String(issue), key: null };
+}
 
 export function emptyIssueState() {
   return {
@@ -140,8 +146,69 @@ export function gateDecision(state) {
   return { allowed: false, verdict: v.verdict, message: `Sealed Alpha verdict is ${v.verdict}: ${v.reasons[0]}` };
 }
 
+/**
+ * Audit of what is stored: the recent trial segment must link to its checkpoint and to the
+ * ledger head, and the override log must chain from GENESIS. Read-only.
+ */
+export function auditChains(state) {
+  const t = state.trials;
+  const trials = verifyChain(t.recent, t.chainHead, { baseHash: t.baseHash ?? GENESIS, baseCount: t.baseCount ?? 0 });
+  let overrides = { ok: true, count: state.overrideLog.length };
+  let prev = GENESIS;
+  for (let i = 0; i < state.overrideLog.length; i++) {
+    const { hash, ...body } = state.overrideLog[i];
+    prev = chainHash(prev, body);
+    if (hash !== prev) { overrides = { ok: false, brokenAt: i + 1, reason: 'override entry altered' }; break; }
+  }
+  return {
+    ok: trials.ok && overrides.ok,
+    trials: {
+      ...trials,
+      checkpointCount: t.baseCount ?? 0,
+      checkpointHash: t.baseHash ?? GENESIS,
+      unverifiableBeforeCheckpoint: t.baseCount ?? 0,
+    },
+    overrides,
+  };
+}
+
+/** One register row, computed live from the stored record (same functions as the panel). */
+export function registerRow(issue, state, policy) {
+  const verdict = computeVerdict(state, policy);
+  const audit = auditChains(state);
+  return {
+    issueId: issue.id,
+    issueKey: issue.key,
+    name: state.candidate ? state.candidate.name : null,
+    tries: state.trials.count,
+    rawSharpeAnn: state.candidate ? state.candidate.rawSharpeAnn : null,
+    threshold: verdict ? verdict.threshold : null,
+    confidence: verdict ? verdict.confidence : null,
+    verdict: verdict ? verdict.verdict : null,
+    sealState: sealStateOf(state),
+    overrideActive: overrideApplies(state),
+    overrideCount: state.overrideLog.length,
+    audit,
+  };
+}
+
+const VERDICT_RANK = { VOID: 0, FAIL: 1, INCONCLUSIVE: 2, PASS: 3 };
+
+/**
+ * Worst first: confidence ascending. Rows without a confidence (VOID, no candidate,
+ * undefined DSR) come before any number; ties break on verdict severity, then key.
+ */
+export function sortRegister(rows) {
+  const conf = (r) => (r.confidence === null || r.confidence === undefined || Number.isNaN(r.confidence) ? -Infinity : r.confidence);
+  return [...rows].sort((a, b) =>
+    conf(a) - conf(b) ||
+    (VERDICT_RANK[a.verdict] ?? -1) - (VERDICT_RANK[b.verdict] ?? -1) ||
+    String(a.issueKey ?? a.issueId).localeCompare(String(b.issueKey ?? b.issueId), 'en', { numeric: true }));
+}
+
 function indexEntry(state, verdict, at) {
   return {
+    issueKey: state.issueKey ?? null,
     name: state.candidate ? state.candidate.name : null,
     verdict: verdict ? verdict.verdict : null,
     confidence: verdict ? verdict.confidence : null,
@@ -154,17 +221,19 @@ function indexEntry(state, verdict, at) {
 // ---------- service ----------
 
 export function createService({ store, now = () => new Date().toISOString() }) {
-  async function load(issueId) {
-    return (await store.get(issueStorageKey(issueId))) ?? emptyIssueState();
+  async function load(issue) {
+    return (await store.get(issueStorageKey(issueRef(issue).id))) ?? emptyIssueState();
   }
 
-  async function save(issueId, state) {
+  async function save(issue, state) {
+    const ref = issueRef(issue);
     const at = now();
+    if (ref.key) state.issueKey = ref.key;
     const verdict = computeVerdict(state);
     state.verdictCache = verdict ? { verdict: verdict.verdict, confidence: verdict.confidence, at } : null;
-    await store.set(issueStorageKey(issueId), state);
+    await store.set(issueStorageKey(ref.id), state);
     const index = (await store.get(INDEX_KEY)) ?? {};
-    index[issueId] = indexEntry(state, verdict, at);
+    index[ref.id] = indexEntry(state, verdict, at);
     await store.set(INDEX_KEY, index);
     return state;
   }
@@ -199,6 +268,21 @@ export function createService({ store, now = () => new Date().toISOString() }) {
   return {
     load,
     view,
+
+    /** The stored index: { [issueId]: { issueKey, name, verdict, ... } }. */
+    async index() {
+      return (await store.get(INDEX_KEY)) ?? {};
+    },
+
+    /** Register rows for the given issues (already filtered to what the viewer can see), worst first. */
+    async register(issues) {
+      const rows = [];
+      for (const issue of issues) {
+        const state = await store.get(issueStorageKey(issueRef(issue).id));
+        if (state) rows.push(registerRow(issueRef(issue), state));
+      }
+      return sortRegister(rows);
+    },
 
     async getView(issueId, viewer) {
       return view(await load(issueId), viewer);

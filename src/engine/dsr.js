@@ -19,6 +19,24 @@ export function luckThreshold(N, sd) {
   return sd * ((1 - g) * normInv(1 - 1 / N) + g * normInv(1 - 1 / (N * Math.E)));
 }
 
+export const EXPLORER_NS = [1, 10, 100, 1000, 10000];
+export const EXPLORER_MAX_N = 100000;
+
+/**
+ * Luck-threshold explorer: validates N (integer 1..100000) and SD (> 0, ≤ 10), and returns the
+ * threshold for N plus a reference table. Throws RangeError on bad input.
+ */
+export function thresholdExplorer(N, sd) {
+  const n = Number(N);
+  const s = Number(sd);
+  if (!Number.isInteger(n) || n < 1 || n > EXPLORER_MAX_N) throw new RangeError(`N must be a whole number from 1 to ${EXPLORER_MAX_N}.`);
+  if (!Number.isFinite(s) || s <= 0 || s > 10) throw new RangeError('Trial-Sharpe SD must be above 0 and at most 10.');
+  return {
+    n, sd: s, threshold: luckThreshold(n, s),
+    table: EXPLORER_NS.map((k) => ({ n: k, threshold: luckThreshold(k, s) })),
+  };
+}
+
 /**
  * Deflated Sharpe Ratio: probability (0..1) that the true Sharpe exceeds the luck threshold.
  * Returns { dsr, sr, sr0, denominatorValid }. dsr is NaN when the variance term is non-positive.

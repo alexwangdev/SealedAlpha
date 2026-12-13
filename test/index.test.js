@@ -8,6 +8,11 @@ test('resolver module loads and exports a handler', async () => {
   assert.equal(typeof mod.handler, 'function');
 });
 
+test('register module loads and exports a handler', async () => {
+  const mod = await import('../src/register.js');
+  assert.equal(typeof mod.handler, 'function');
+});
+
 test('validator module loads and exports validate', async () => {
   const mod = await import('../src/validator.js');
   assert.equal(typeof mod.validate, 'function');

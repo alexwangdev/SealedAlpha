@@ -7,6 +7,14 @@ modules:
       render: native
       title: Sealed Alpha
       icon: resource:icons;sealed-alpha.svg
+  jira:globalPage:
+    - key: sealed-alpha-register
+      resource: register
+      resolver:
+        function: register-resolver
+      render: native
+      title: Sealed Alpha
+      icon: resource:icons;sealed-alpha.svg
   jira:workflowValidator:
     - key: sealed-alpha-gate
       name: Sealed Alpha gate
@@ -107,6 +115,8 @@ modules:
   function:
     - key: resolver
       handler: index.handler
+    - key: register-resolver
+      handler: register.handler
     - key: gate
       handler: validator.validate
     - key: get-verdict-fn
@@ -118,6 +128,8 @@ modules:
 resources:
   - key: panel
     path: src/frontend/panel.jsx
+  - key: register
+    path: src/frontend/register.jsx
   - key: icons
     path: static/icons
   - key: rovo-prompt
