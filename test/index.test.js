@@ -1,0 +1,9 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+// Regression: under "type": "module", `import Resolver from '@forge/resolver'` yields the CommonJS
+// exports object, and `new Resolver()` threw "is not a constructor" in the deployed app.
+test('resolver module loads and exports a handler', async () => {
+  const mod = await import('../src/index.js');
+  assert.equal(typeof mod.handler, 'function');
+});

@@ -1,9 +1,13 @@
 // Forge resolvers for the Jira issue panel. Thin layer over src/service.js:
 // identity and issue come from the Forge invocation context, never from the client payload.
 
-import Resolver from '@forge/resolver';
+import ResolverModule from '@forge/resolver';
 import { kvs } from '@forge/kvs';
-import api, { route } from '@forge/api';
+import { asApp, route } from '@forge/api';
+
+// @forge/resolver is CommonJS with `exports.default = Resolver`. Under "type": "module" the default
+// import is the whole exports object, so take `.default` when present (works with either interop).
+const Resolver = ResolverModule.default ?? ResolverModule;
 import { createService, ValidationError } from './service.js';
 import { STORIES } from './demo.js';
 
@@ -62,7 +66,7 @@ function sealCommentBody(seal, demo) {
 /** Post the seal hash as a Jira comment; record the result. Never throws. */
 async function publishSeal(issueId, seal, demo) {
   try {
-    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueId}/comment`, {
+    const res = await asApp().requestJira(route`/rest/api/3/issue/${issueId}/comment`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(sealCommentBody(seal, demo)),
