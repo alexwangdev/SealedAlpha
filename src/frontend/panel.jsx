@@ -8,12 +8,28 @@ import { invoke } from '@forge/bridge';
 const DEMO_PREFIX = 'demo:';
 
 const VERDICT_APPEARANCE = { PASS: 'success', FAIL: 'removed', VOID: 'moved', INCONCLUSIVE: 'inprogress' };
+// Short lozenge labels (lozenges truncate); the explanation goes in the line below.
 const SEAL_LABEL = {
-  missing: ['NOT SEALED', 'default'],
-  valid: ['SEALED', 'success'],
-  mismatch: ['SEAL BROKEN — parameters changed', 'removed'],
-  'trials-after-seal': ['SEAL STALE — trials logged after seal', 'removed'],
+  missing: ['NOT SEALED', 'default', 'Seal the criteria before the holdout.'],
+  valid: ['SEALED', 'success', null],
+  mismatch: ['SEAL BROKEN', 'removed', 'Sealed fields changed after sealing. Reseal to get a verdict.'],
+  'trials-after-seal': ['SEAL STALE', 'removed', 'Trials were logged after sealing. Reseal to get a verdict.'],
 };
+
+const SEALED_FIELDS = [
+  ['name', 'Name'], ['hypothesis', 'Hypothesis'], ['params', 'Parameters'], ['successBar', 'Success bar'],
+  ['holdoutWindow', 'Holdout window'], ['maxLoss', 'Max loss'], ['killSwitchOwner', 'Kill-switch owner'],
+];
+
+/** Fields whose current value differs from what was sealed. */
+function sealedChanges(seal, candidate) {
+  if (!seal || !candidate) return [];
+  let sealed;
+  try { sealed = JSON.parse(seal.paramsCanonical); } catch (e) { return []; }
+  return SEALED_FIELDS
+    .filter(([k]) => sealed[k] !== candidate[k])
+    .map(([k, label]) => ({ label, was: sealed[k], now: candidate[k] }));
+}
 
 const pct = (x) => (x === null || x === undefined ? '—' : `${Math.round(x * 100)}%`);
 const fx = (x, d = 2) => (x === null || x === undefined ? '—' : Number(x).toFixed(d));
@@ -152,23 +168,29 @@ function Bars({ verdict }) {
 }
 
 function SealStatus({ view }) {
-  const [label, appearance] = SEAL_LABEL[view.sealState];
+  const [label, appearance, explanation] = SEAL_LABEL[view.sealState];
   const s = view.seal;
+  const changes = view.sealState === 'mismatch' ? sealedChanges(s, view.candidate) : [];
   return (
     <Stack space="space.050">
       <Inline space="space.100" alignBlock="center">
         <Lozenge appearance={appearance} isBold>{label}</Lozenge>
         {s && <Code>{s.hash.slice(0, 16)}…</Code>}
       </Inline>
-      {view.sealState === 'missing' && <Text>Seal the criteria before the holdout.</Text>}
+      {explanation && <Text>{explanation}</Text>}
+      {changes.map((c) => (
+        <Text key={c.label}>
+          <Strong>{c.label}</Strong> sealed as <Code>{String(c.was)}</Code>, now <Code>{String(c.now)}</Code>
+        </Text>
+      ))}
       {s && (
         <Inline space="space.050" alignBlock="center">
-          <Text>Sealed with {s.trialCountAtSeal} trials logged, by</Text>
+          <Text>Sealed with {s.trialCountAtSeal} trials logged by</Text>
           <Person id={s.sealedBy} />
-          <Text>
-            {s.comment && s.comment.ok ? '· hash posted as a Jira comment' : s.comment ? '· Jira comment failed, seal still recorded' : ''}
-          </Text>
         </Inline>
+      )}
+      {s && s.comment && (
+        <Text>{s.comment.ok ? 'Seal hash posted as a Jira comment on this issue.' : 'Jira comment failed; the seal is still recorded.'}</Text>
       )}
       {view.holdout && <Text>Holdout Sharpe <Strong>{fx(view.holdout.sharpeAnn)}</Strong> entered after seal.</Text>}
     </Stack>
