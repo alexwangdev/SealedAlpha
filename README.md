@@ -1,0 +1,126 @@
+# Sealed Alpha
+
+**Your coding agent tried 10,000 strategies last night. It showed you one. Sealed Alpha counts the other 9,999.**
+
+Sealed Alpha is a Jira app (Atlassian Forge) for strategy governance in quantitative finance. It keeps an append-only, hash-chained ledger of every backtest trial on a Jira work item. It seals the success criteria before the holdout. It computes a Deflated Sharpe Ratio verdict. Its workflow gate keeps a strategy from moving to Done unless it passes, or unless an independent approver records an override that stays visible in red.
+
+The question it puts everywhere: **How many tries did it take?**
+
+> Decision support for strategy governance. Not investment advice.
+
+## The problem
+
+Backtest overfitting is a multiple-testing problem. The more variants you try, the higher the best result that luck alone produces. Reporting the winner as if it were the only trial is selection bias. Coding agents now sweep thousands of parameter combinations overnight. The trial count is the most important number in a backtest, and it is now larger and easier to hide than ever.
+
+### Simulation: pure noise, zero edge
+
+Each strategy is 252 daily returns of pure noise, so its true Sharpe is zero. The trials are independent. For each N we ran many "nights", kept the best annualized Sharpe from each night, and report the median.
+
+| Trials tried | Median best Sharpe | Nights where the best beat 2.0 |
+|---|---|---|
+| 10 | 1.48 | 20% |
+| 100 | 2.48 | 90% |
+| 10,000 | 3.85 | 100% |
+
+A Sharpe of 2.48 after 100 tries can be pure luck. You can reproduce the table with `node scripts/simulate.js` (seeded, no dependencies, about 20 seconds).
+
+These are **independent** trials. Real parameter sweeps are correlated, so their effective number of trials is lower. See [Honest limitations](#honest-limitations).
+
+## How it works
+
+1. **Log every trial.** Each backtest variant goes into the work item's ledger: parameters, data window, annualized Sharpe, observations, trade count, and whether costs were included. You log through the issue panel or through the MCP tool `log-trial`. Coding agents are told to log failures too. The ledger is append-only and hash-chained (`hash = sha256(prevHash + canonicalJSON(trial))`), and there is no delete.
+2. **Seal the candidate.** The hypothesis, parameters, success bar, holdout window, maximum loss and kill-switch owner are hashed with SHA-256. The hash is posted as a Jira comment, so Jira's own history dates the seal.
+3. **Code computes the verdict.** The bar is not zero. It is the best Sharpe that luck alone would produce after N trials. The engine is pure, deterministic and unit-tested. The Rovo agent only explains; it never decides.
+4. **The workflow gate holds.** A Jira workflow validator blocks the move to Done unless the verdict is PASS, or an independent approver (never the author) records an override with a reason. Overrides are hash-chained and shown in red permanently.
+
+## The math
+
+**Luck threshold** (annualized), from Bailey & López de Prado (2014), *The Deflated Sharpe Ratio*:
+
+```
+SR0 = sd · [ (1 − γ) · Φ⁻¹(1 − 1/N) + γ · Φ⁻¹(1 − 1/(N·e)) ]      γ = 0.5772156649
+```
+
+`sd` is the standard deviation of the logged trial Sharpes, computed with Welford's running variance. With fewer than 2 trials it falls back to 1.0, and the panel labels it "assumed dispersion". With N = 1 the threshold is 0, and DSR reduces to the Probabilistic Sharpe Ratio.
+
+**Deflated Sharpe Ratio**, on per-period Sharpe (`sr = SRann/√252`, `sr0 = SR0/√252`), with T daily observations:
+
+```
+DSR = Φ( (sr − sr0) · √(T − 1) / √(1 − skew·sr + ((kurt − 1)/4)·sr²) )
+```
+
+The UI calls DSR **"Confidence it beats luck"** and shows the bar as **"needs ≥ 95%"**. It never describes 1 − DSR as a "probability of overfitting".
+
+**Verdicts**, checked in this order:
+
+| Verdict | When |
+|---|---|
+| **VOID** | The seal hash no longer matches the current parameters, or trials were logged after sealing. Reseal required. |
+| **FAIL** | A failure that no holdout can fix: costs not included, fewer than 30 trades, a holdout Sharpe ≤ 0 (once entered), or DSR < 0.95 with at least 60 observations. |
+| **INCONCLUSIVE** | Not sealed, fewer than 60 observations, or holdout not entered yet. An unsealed candidate can FAIL but can never PASS. |
+| **PASS** | Sealed, every gate above clear, DSR ≥ 0.95. |
+
+Every verdict comes with a list of plain-language reasons.
+
+**Effective trials.** For correlated variants you can enter an effective trial count, with a written reason. It is used only when 1 ≤ effective ≤ N and the reason is present; otherwise the engine uses N. The panel shows both numbers.
+
+### Test vectors (skew 0, kurtosis 3, sd 1.0)
+
+| Case | Threshold | DSR | Verdict |
+|---|---|---|---|
+| N = 200, raw 1.85, T = 252 | 2.77 | 0.18 | FAIL |
+| N = 3, raw 1.90, T = 756 | 0.85 | 0.96 | PASS (sealed, holdout 1.35) |
+| N = 100, raw 2.45, T = 252 | 2.53 | 0.47 | FAIL |
+
+## What's in the app
+
+| Surface | Forge module | What it does |
+|---|---|---|
+| Issue panel | `jira:issuePanel` (UI Kit) | Hero trial count, raw Sharpe bar against the luck-threshold bar, confidence, verdict badge, reasons, seal status (and which sealed fields changed when a seal breaks), recent trials, and forms to log a trial, record a candidate, seal, enter the holdout and override. Three one-click demo stories. |
+| Workflow gate | `jira:workflowValidator` | Blocks the transition unless PASS or a current override. The error names the verdict and its top reason. Fails closed if the record cannot be read. |
+| Rovo agent | `rovo:agent` + `action` | "Sealed Alpha" explains a verdict and answers "how many tries did this take?". Read-only actions only; it refuses to approve. |
+| MCP server | `rovo:mcp` | Tools `log-trial` (create), `check-strategy-ready` and `get-verdict` (read), for coding agents. |
+| Agent skill | [`skills/sealed-alpha/SKILL.md`](skills/sealed-alpha/SKILL.md) | Tells coding agents to log every trial including failures, never delete, and call `check-strategy-ready` before proposing a strategy goes live. |
+
+**Rules the service enforces** on top of the verdict:
+
+- A holdout can be entered only under a valid seal, and only once per seal. Resealing clears the holdout and keeps the old seal in the history.
+- An override applies only to the exact record it was granted on: the same seal hash and the same trial count. Any later change makes it stale. A stale override stays visible in red but no longer opens the gate.
+- The author can't override their own strategy, and an override needs a reason.
+- MCP `log-trial` requires the caller to have edit permission on the work item. Read tools check that the caller can see it. The caller's identity comes from Forge, never from the request body.
+
+**Data and permissions.** Everything is stored in Forge storage. There are no external calls and no analytics. Scopes: `storage:app`, `read:jira-work`, `write:jira-work` (for the seal comment). Each work item keeps aggregates, the most recent 100 trials and the hash-chain head, which keeps it under the 128 KB storage value limit. See [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
+
+## Install and try it
+
+See **[docs/JUDGE-WALKTHROUGH.md](docs/JUDGE-WALKTHROUGH.md)** for a 5-minute click-by-click walkthrough. In short:
+
+1. Install from the sharing link on a Jira Cloud site.
+2. Open any work item, click the **Apps** icon under the title, and choose **Sealed Alpha**.
+3. Click **Load demo A**, **B** or **C**.
+4. To see the gate, add the **Sealed Alpha gate** validator to the Done transition of a **company-managed** project's workflow.
+
+## Develop
+
+```
+npm install
+npm test            # 108 tests: engine, service, gate, actions, entry points
+forge lint
+forge deploy -e development
+forge install --site <your-site>.atlassian.net --product jira -e development
+```
+
+Requires Node `^22.23.4 || ^24.22.1 || >=26.12.1` for the Forge CLI. The engine lives in `src/engine/` (pure, no Forge imports). `src/service.js` holds the storage-backed rules, `src/gate.js` the gate decision, `src/actions.js` the shared Rovo and MCP handlers, and `src/frontend/panel.jsx` the UI.
+
+## Honest limitations
+
+- **Only logged trials count.** The ledger can't see backtests that were never logged. SKILL.md and the MCP tool make logging the default path for coding agents, but a person or agent determined to hide trials can still do so.
+- **Effective N is an approximation.** The default uses the full trial count, which is conservative for correlated variants. Lowering it needs a written reason, and the panel shows both numbers.
+- **Dispersion comes from the ledger.** DSR assumes the spread of logged trial Sharpes represents the trials. With fewer than 2 trials it uses an assumed SD of 1.0 and says so.
+- **Partial chain verification.** Storage keeps the most recent 100 trials plus a checkpoint (`baseHash`, `baseCount`). Verification proves those 100 link to the checkpoint and to the head, but trials before the checkpoint can't be re-verified from storage alone. The seal and override hashes posted as Jira comments are the external anchors.
+- **The gate needs company-managed projects.** Jira only offers app workflow validators in company-managed project workflows. In team-managed projects the panel, Rovo agent and MCP tools work, but there is no gate.
+- **Rovo may filter approval requests.** In testing, Rovo's own content filter blocked prompts asking the agent to approve or override before the agent saw them. Nothing was approved either way, but you won't always see the agent's own refusal.
+- **MCP is a preview.** A site admin has to enable the app's MCP tools in Atlassian Administration, and each client signs in with OAuth.
+- **Not built:** the global register page from the original plan (strategy register, ledger table, threshold explorer). Real market data, charts libraries, Marketplace listing and live trading were out of scope.
+
+Decision support for strategy governance, not investment advice.
