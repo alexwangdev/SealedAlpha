@@ -1,0 +1,12 @@
+{
+  "name": "sealed-alpha",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sealed Alpha: trial ledger and deflated-Sharpe verdict engine for backtest governance.",
+  "type": "module",
+  "main": "src/verdict.js",
+  "scripts": {
+    "test": "node --test test/engine.test.js"
+  },
+  "license": "UNLICENSED"
+}
