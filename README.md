@@ -29,7 +29,7 @@ These are **independent** trials. Real parameter sweeps are correlated, so their
 ## How it works
 
 1. **Log every trial.** Each backtest variant goes into the work item's ledger: parameters, data window, annualized Sharpe, observations, trade count, and whether costs were included. You log through the issue panel or through the MCP tool `log-trial`. Coding agents are told to log failures too. The ledger is append-only and hash-chained (`hash = sha256(prevHash + canonicalJSON(trial))`), and there is no delete.
-2. **Seal the candidate.** The hypothesis, parameters, success bar, holdout window, maximum loss and kill-switch owner are hashed with SHA-256. The hash is posted as a Jira comment, so Jira's own history dates the seal.
+2. **Seal the candidate.** The hypothesis, parameters, success bar, in-sample and holdout windows, maximum loss and kill-switch owner are hashed with SHA-256. The hash is posted as a Jira comment, so Jira's own history dates the seal.
 3. **Code computes the verdict.** The bar is not zero. It is the best Sharpe that luck alone would produce after N trials. The engine is pure, deterministic and unit-tested. The Rovo agent only explains; it never decides.
 4. **The workflow gate holds.** A Jira workflow validator blocks the move to Done unless the verdict is PASS, or an independent approver (never the author) records an override with a reason. Overrides are hash-chained and shown in red permanently.
 
@@ -56,13 +56,23 @@ The UI calls DSR **"Confidence it beats luck"** and shows the bar as **"needs �
 | Verdict | When |
 |---|---|
 | **VOID** | The seal hash no longer matches the current parameters, or trials were logged after sealing. Reseal required. |
-| **FAIL** | A failure that no holdout can fix: costs not included, fewer than 30 trades, a holdout Sharpe ≤ 0 (once entered), or DSR < 0.95 with at least 60 observations. |
+| **FAIL** | A failure that no holdout can fix: costs not included, fewer than 30 trades, a holdout Sharpe ≤ 0 (once entered), DSR < 0.95 with at least 60 observations, or a broken holdout: its window overlaps the in-sample window, or its result was entered before the seal or before the holdout window ended. |
 | **INCONCLUSIVE** | Not sealed, fewer than 60 observations, or holdout not entered yet. An unsealed candidate can FAIL but can never PASS. |
 | **PASS** | Sealed, every gate above clear, DSR ≥ 0.95. |
 
 The 95% bar, 30 trades and 60 observations are defaults; a Jira admin can change them on the policy page. Every verdict comes with a list of plain-language reasons.
 
 **Effective trials.** For correlated variants you can enter an effective trial count, with a written reason. It is used only when 1 ≤ effective ≤ N and the reason is present; otherwise the engine uses N. The panel shows both numbers.
+
+### What it would take to pass
+
+Every verdict also runs the test backwards, using the same DSR function:
+
+- **Sharpe needed:** the lowest Sharpe that reaches the confidence bar after this many tries. Story A needs 4.45 after 200 tries; it has 1.85.
+- **Tries budget:** the most tries after which this Sharpe would still pass. Story A would pass only as the only try; story B passes up to 3.
+- **Minimum track record:** the days of history this Sharpe needs to reach the bar against the luck threshold (Bailey & López de Prado, 2012): `T* = 1 + (1 - skew·sr + ((kurt-1)/4)·sr²) · (Φ⁻¹(bar) / (sr - sr0))²`. Below the luck threshold no length is enough, and the panel says so.
+
+These appear on the panel, in the register (Sharpe needed, Max tries), in the receipt and in the agent's summary. They never change the verdict.
 
 ### Test vectors (skew 0, kurtosis 3, sd 1.0)
 
@@ -114,7 +124,7 @@ See **[docs/JUDGE-WALKTHROUGH.md](docs/JUDGE-WALKTHROUGH.md)** for a 5-minute cl
 
 ```
 npm install
-npm test            # 163 tests: engine, service, gate, actions, register, import, receipt, JQL property, policy
+npm test            # 198 tests: engine, pass diagnostics, holdout windows, service, gate, actions, register, import, receipt, JQL property, policy
 forge lint
 forge deploy -e development
 forge install --site <your-site>.atlassian.net --product jira -e development

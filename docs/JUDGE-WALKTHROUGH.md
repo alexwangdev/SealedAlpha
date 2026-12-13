@@ -27,12 +27,15 @@ Use a separate work item for each story. Demo data only overwrites the work item
 
 Same idea, different trial counts: the bar moves with N, not with how good the result looks.
 
+Under the confidence line, each panel says what it would take to pass. Story A: "Sharpe needed to pass after 200 tries: 4.45 (you have 1.85)", "This result would pass only if tries ≤ 1", and no track record is long enough below the luck threshold. Story B needs 1.81, passes up to 3 tries and already has a long enough record.
+
 ## 4. Register, receipt, JQL and bulk import (2 minutes)
 
 1. **Register:** expand the left sidebar, open **Apps** and choose **Sealed Alpha**. Stories C (VOID), A (FAIL, 18%) and B (PASS, 96%) are listed worst first, with the same numbers as their panels. The **Luck-threshold explorer** tab shows the bar for any N; the **Audit** tab re-verifies each stored hash chain.
 2. **Audit receipt:** on story C's panel, click **Copy audit receipt**. The Markdown shows VOID and the sealed field that changed (lookback 60 → 45, vol target 10% → 12%).
 3. **JQL:** in the issue search, switch to JQL and run `sealedAlphaVerdict = FAIL ORDER BY sealedAlphaTries DESC`. Try `sealedAlphaVerdict in (FAIL, VOID)` to see both blocked stories. On our test site the results were up to date as soon as a panel changed.
 4. **Bulk import:** on a new work item, click **Import CSV**, paste rows with the header `params,dataWindow,sharpeAnn,observations,tradeCount,costsIncluded` and click **Import trials**. Change one row's `costsIncluded` to `maybe` and nothing is imported; the error names the line.
+5. **Holdout overlap:** on that work item, click **Record candidate** and set the in-sample window to `2021-01-04..2023-12-29` and the holdout window to `2023-10-02..2024-09-30`. The verdict is FAIL with "Holdout window … overlaps the in-sample window … (shared 2023-10-02..2023-12-29)", and the gate would block it.
 
 ## 5. The gate (2 minutes, optional)
 
