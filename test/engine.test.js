@@ -105,7 +105,21 @@ describe('verdict engine', () => {
     assert.equal(v.verdict, 'FAIL');
     near(v.confidence, 0.18, 0.005);
     near(v.threshold, 2.77, 0.005);
-    assert.ok(v.reasons.some((r) => r.includes('Confidence it beats luck is 18%')));
+    assert.ok(v.reasons.some((r) => r.includes('confidence 18% is below the 95% bar')));
+    // The confidence figure appears once in the reasons, not repeated.
+    assert.equal(v.reasons.filter((r) => r.includes('18%')).length, 1);
+  });
+
+  test('INCONCLUSIVE still reports confidence so far, exactly once', () => {
+    const v = evaluateVerdict({ ...base, holdoutSharpeAnn: null });
+    assert.equal(v.verdict, 'INCONCLUSIVE');
+    assert.equal(v.reasons.filter((r) => r.startsWith('Confidence so far')).length, 1);
+  });
+
+  test('PASS reasons state the bar is cleared, exactly once', () => {
+    const v = evaluateVerdict(base);
+    assert.equal(v.reasons.filter((r) => r.includes('clears the 95% bar')).length, 1);
+    assert.equal(v.reasons.filter((r) => r.includes('96%')).length, 1);
   });
 
   test('no trials logged falls back to assumed dispersion 1.0', () => {

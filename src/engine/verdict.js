@@ -99,7 +99,7 @@ export function evaluateVerdict(input) {
     failures.push(`Holdout Sharpe is ${input.holdoutSharpeAnn.toFixed(2)}, not above zero.`);
   }
   if (observationsOk && dsrValid && dsrResult.dsr < DSR_BAR) {
-    failures.push(`Confidence it beats luck is ${pct(dsrResult.dsr)}; the bar is 95%.`);
+    failures.push(`Not distinguishable from luck: confidence ${pct(dsrResult.dsr)} is below the 95% bar.`);
   }
   if (failures.length > 0) {
     return {
@@ -122,7 +122,11 @@ export function evaluateVerdict(input) {
     return {
       ...base, verdict: 'INCONCLUSIVE',
       dsr: dsrValid ? dsrResult.dsr : null, confidence: dsrValid ? dsrResult.dsr : null,
-      reasons: [...inconclusive, ...detail],
+      reasons: [
+        ...inconclusive,
+        ...(dsrValid ? [`Confidence so far: ${pct(dsrResult.dsr)} (needs ≥ 95%).`] : []),
+        ...detail,
+      ],
     };
   }
 
@@ -133,7 +137,7 @@ export function evaluateVerdict(input) {
   }
   return {
     ...base, verdict: 'PASS', dsr: dsrResult.dsr, confidence: dsrResult.dsr,
-    reasons: [`Confidence it beats luck is ${pct(dsrResult.dsr)}, clearing the 95% bar.`, ...detail],
+    reasons: [`Beats luck: confidence ${pct(dsrResult.dsr)} clears the 95% bar.`, ...detail],
   };
 }
 
@@ -142,9 +146,6 @@ function describeDsr(input, N, nEff, sd, threshold, dsrResult, dispersionLabel, 
     `Raw Sharpe ${input.rawSharpeAnn.toFixed(2)} after ${N} trial${N === 1 ? '' : 's'}; luck alone would produce about ${threshold.toFixed(2)} (${dispersionLabel}, SD ${sd.toFixed(2)}).`,
   ];
   if (nEff !== N) out.push(`Effective trials ${nEff} (override: ${effectiveNote}).`);
-  if (dsrResult.denominatorValid) {
-    out.push(`Confidence it beats luck: ${pct(dsrResult.dsr)} (needs ≥ 95%).`);
-  }
   return out;
 }
 

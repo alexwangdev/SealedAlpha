@@ -137,13 +137,13 @@ function Bars({ verdict }) {
   return (
     <Stack space="space.100">
       <Text>Raw Sharpe <Strong>{fx(verdict.rawSharpeAnn)}</Strong></Text>
-      <ProgressBar value={raw / scale} ariaLabel="Raw Sharpe" />
+      <ProgressBar value={raw / scale} appearance={raw >= bar ? 'success' : 'default'} ariaLabel="Raw Sharpe" />
       <Text>
         Luck threshold after {verdict.effectiveTrials} {verdict.effectiveTrials === 1 ? 'try' : 'tries'}{' '}
         <Strong>{fx(verdict.threshold)}</Strong>{' '}
         <Em>({verdict.dispersionLabel}, SD {fx(verdict.dispersion)})</Em>
       </Text>
-      <ProgressBar value={bar / scale} appearance="inverse" ariaLabel="Luck threshold" />
+      <ProgressBar value={bar / scale} ariaLabel="Luck threshold" />
       <Text>
         Confidence it beats luck: <Strong>{pct(verdict.confidence)}</Strong> (needs ≥ 95%)
       </Text>
