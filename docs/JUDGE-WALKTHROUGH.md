@@ -27,7 +27,14 @@ Use a separate work item for each story. Demo data only overwrites the work item
 
 Same idea, different trial counts: the bar moves with N, not with how good the result looks.
 
-## 4. The gate (2 minutes, optional)
+## 4. Register, receipt, JQL and bulk import (2 minutes)
+
+1. **Register:** expand the left sidebar, open **Apps** and choose **Sealed Alpha**. Stories C (VOID), A (FAIL, 18%) and B (PASS, 96%) are listed worst first, with the same numbers as their panels. The **Luck-threshold explorer** tab shows the bar for any N; the **Audit** tab re-verifies each stored hash chain.
+2. **Audit receipt:** on story C's panel, click **Copy audit receipt**. The Markdown shows VOID and the sealed field that changed (lookback 60 → 45, vol target 10% → 12%).
+3. **JQL:** in the issue search, switch to JQL and run `sealedAlphaVerdict = FAIL ORDER BY sealedAlphaTries DESC`. Try `sealedAlphaVerdict in (FAIL, VOID)` to see both blocked stories. On our test site the results were up to date as soon as a panel changed.
+4. **Bulk import:** on a new work item, click **Import CSV**, paste rows with the header `params,dataWindow,sharpeAnn,observations,tradeCount,costsIncluded` and click **Import trials**. Change one row's `costsIncluded` to `maybe` and nothing is imported; the error names the line.
+
+## 5. The gate (2 minutes, optional)
 
 The gate needs a **company-managed** project. Team-managed projects don't offer app validators.
 
@@ -42,15 +49,19 @@ The gate needs a **company-managed** project. Team-managed projects don't offer 
 
 The demo author is fictional, so you count as an independent approver. In real use the author can't override their own strategy, and the override is permanent.
 
-## 5. Rovo agent (optional, needs Rovo on the site)
+## 6. Policy (optional, Jira admins)
+
+Open **Settings** (the gear) **→ Marketplace apps**, then **Sealed Alpha policy** in the left menu. Raise the minimum trades to 500 and save: story B turns FAIL on its panel, in the register and at the gate, because verdicts are computed live. Click **Restore defaults** to put it back. Both changes stay in the history with who made them.
+
+## 7. Rovo agent (optional, needs Rovo on the site)
 
 Open Rovo chat on a demo work item, pick the **Sealed Alpha** agent, and try the starter **"How many tries did this strategy take?"** or **"Is this strategy ready to go live?"**. The agent reads the verdict through the app's read-only actions and explains it. It can't approve anything.
 
-Everything in steps 2 to 4 works without Rovo.
+Everything in steps 2 to 6 works without Rovo.
 
-## 6. MCP for coding agents (optional, admin setup)
+## 8. MCP for coding agents (optional, admin setup)
 
-1. In **Atlassian Administration → Apps → Sites →** your site **→ Connected apps → Sealed Alpha**, enable the MCP tools `log-trial`, `check-strategy-ready` and `get-verdict`.
+1. In **Atlassian Administration → Apps → Sites →** your site **→ Connected apps → Sealed Alpha**, enable the MCP tools `log-trial`, `log-trials`, `check-strategy-ready` and `get-verdict`.
 2. Point an MCP client (for example Claude Code) at `https://mcp.atlassian.com/forge/7be389f2-2a3c-45ec-8415-5389b9c069a9` and approve the Atlassian sign-in.
 3. Ask the agent to log a trial on a work item. It appears in that work item's panel, and the trial count goes up. Then ask it whether the strategy is ready to go live: it calls `check-strategy-ready`, which applies the same rule as the gate.
 

@@ -25,7 +25,8 @@ Sealed Alpha turns a Jira work item into a strategy's governance record. It asks
 - **Verdict computed in code.** The bar isn't zero. It's the best Sharpe luck alone would produce after N trials (the Deflated Sharpe Ratio, Bailey & López de Prado 2014). The panel shows the raw Sharpe against that luck threshold, and "Confidence it beats luck" against a 95% bar. Verdicts are VOID, FAIL, INCONCLUSIVE or PASS, each with plain-language reasons.
 - **Workflow gate.** A Jira workflow validator blocks the move to Done unless the verdict is PASS, or an independent approver (never the author) records an override with a reason. Overrides are hash-chained and stay red forever.
 - **Rovo agent.** Explains a verdict and answers "how many tries did this take?". It uses read-only actions and can't approve anything.
-- **MCP server and agent skill.** `log-trial`, `check-strategy-ready` and `get-verdict`, plus a SKILL.md that tells coding agents to log every trial, never delete one, and check readiness before proposing a strategy goes live.
+- **Register, receipts, JQL and policy.** A register page lists every strategy worst first, with a luck-threshold explorer and a chain audit. Each panel exports a Markdown audit receipt. The verdict is searchable in JQL (`sealedAlphaVerdict = FAIL ORDER BY sealedAlphaTries DESC`). Admins set the confidence bar and minimums, and every change is recorded.
+- **MCP server and agent skill.** `log-trial`, `log-trials` (a whole sweep in one call, all-or-nothing), `check-strategy-ready` and `get-verdict`, plus a SKILL.md that tells coding agents to log every trial, never delete one, and check readiness before proposing a strategy goes live.
 
 ## How we built it
 
@@ -62,7 +63,6 @@ The honest number is usually available; it just isn't kept anywhere. The real wo
 
 ## What's next
 
-- A global register page: every strategy and verdict on one screen, a ledger table and a luck-threshold explorer.
 - Estimating effective N from the correlation of logged trial returns.
 - Jira Service Management approvals for overrides.
 

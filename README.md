@@ -60,7 +60,7 @@ The UI calls DSR **"Confidence it beats luck"** and shows the bar as **"needs �
 | **INCONCLUSIVE** | Not sealed, fewer than 60 observations, or holdout not entered yet. An unsealed candidate can FAIL but can never PASS. |
 | **PASS** | Sealed, every gate above clear, DSR ≥ 0.95. |
 
-Every verdict comes with a list of plain-language reasons.
+The 95% bar, 30 trades and 60 observations are defaults; a Jira admin can change them on the policy page. Every verdict comes with a list of plain-language reasons.
 
 **Effective trials.** For correlated variants you can enter an effective trial count, with a written reason. It is used only when 1 ≤ effective ≤ N and the reason is present; otherwise the engine uses N. The panel shows both numbers.
 
@@ -76,10 +76,13 @@ Every verdict comes with a list of plain-language reasons.
 
 | Surface | Forge module | What it does |
 |---|---|---|
-| Issue panel | `jira:issuePanel` (UI Kit) | Hero trial count, raw Sharpe bar against the luck-threshold bar, confidence, verdict badge, reasons, seal status (and which sealed fields changed when a seal breaks), recent trials, and forms to log a trial, record a candidate, seal, enter the holdout and override. Three one-click demo stories. |
+| Issue panel | `jira:issuePanel` (UI Kit) | Hero trial count, raw Sharpe bar against the luck-threshold bar, confidence, verdict badge, reasons, seal status (and which sealed fields changed when a seal breaks), recent trials, and forms to log a trial, import a CSV sweep, record a candidate, seal, enter the holdout and override. **Copy audit receipt** gives a Markdown record of the verdict and everything it rests on. Three one-click demo stories. |
+| Register page | `jira:globalPage` (UI Kit) | Sidebar → Apps → Sealed Alpha. Every strategy the viewer can see, worst first by confidence: tries, raw Sharpe, luck threshold, confidence, verdict, seal and override. A luck-threshold explorer (any N from 1 to 100,000 and any trial-Sharpe SD), and an audit tab that re-verifies each stored hash chain. |
+| JQL | `jira:entityProperty` | Each work item carries a `sealed-alpha` property indexed as `sealedAlphaVerdict`, `sealedAlphaTries` and `sealedAlphaConfidence` (whole percent). |
+| Policy | `jira:adminPage` | Jira admins set the confidence bar, minimum trades and minimum observations. Every change is kept with who and when. |
 | Workflow gate | `jira:workflowValidator` | Blocks the transition unless PASS or a current override. The error names the verdict and its top reason. Fails closed if the record cannot be read. |
 | Rovo agent | `rovo:agent` + `action` | "Sealed Alpha" explains a verdict and answers "how many tries did this take?". Read-only actions only; it refuses to approve. |
-| MCP server | `rovo:mcp` | Tools `log-trial` (create), `check-strategy-ready` and `get-verdict` (read), for coding agents. |
+| MCP server | `rovo:mcp` | Tools `log-trial` and `log-trials` (create), `check-strategy-ready` and `get-verdict` (read), for coding agents. |
 | Agent skill | [`skills/sealed-alpha/SKILL.md`](skills/sealed-alpha/SKILL.md) | Tells coding agents to log every trial including failures, never delete, and call `check-strategy-ready` before proposing a strategy goes live. |
 
 **Rules the service enforces** on top of the verdict:
@@ -87,7 +90,9 @@ Every verdict comes with a list of plain-language reasons.
 - A holdout can be entered only under a valid seal, and only once per seal. Resealing clears the holdout and keeps the old seal in the history.
 - An override applies only to the exact record it was granted on: the same seal hash and the same trial count. Any later change makes it stale. A stale override stays visible in red but no longer opens the gate.
 - The author can't override their own strategy, and an override needs a reason.
-- MCP `log-trial` requires the caller to have edit permission on the work item. Read tools check that the caller can see it. The caller's identity comes from Forge, never from the request body.
+- **Bulk import is all-or-nothing.** The panel's CSV import and MCP `log-trials` validate every row first, report each bad row by line number, and import nothing if any row fails. At most 1000 rows per import. Rows append to the hash chain in order, so an import and the same rows logged one by one give the same ledger head.
+- **Policy changes never rewrite history silently.** Verdicts are always computed live under the current policy. A change only refreshes cached register entries and JQL values; no ledger, seal or override changes. The panel, register and receipt all state the policy in force.
+- MCP `log-trial` and `log-trials` require the caller to have edit permission on the work item. Read tools check that the caller can see it. The caller's identity comes from Forge, never from the request body.
 
 **Data and permissions.** Everything is stored in Forge storage. There are no external calls and no analytics. Scopes: `storage:app`, `read:jira-work`, `write:jira-work` (for the seal comment). Each work item keeps aggregates, the most recent 100 trials and the hash-chain head, which keeps it under the 128 KB storage value limit. See [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
 
@@ -99,12 +104,17 @@ See **[docs/JUDGE-WALKTHROUGH.md](docs/JUDGE-WALKTHROUGH.md)** for a 5-minute cl
 2. Open any work item, click the **Apps** icon under the title, and choose **Sealed Alpha**.
 3. Click **Load demo A**, **B** or **C**.
 4. To see the gate, add the **Sealed Alpha gate** validator to the Done transition of a **company-managed** project's workflow.
+5. Open the sidebar's **Apps → Sealed Alpha** for the register, or search with JQL:
+
+   ```
+   sealedAlphaVerdict = FAIL ORDER BY sealedAlphaTries DESC
+   ```
 
 ## Develop
 
 ```
 npm install
-npm test            # 108 tests: engine, service, gate, actions, entry points
+npm test            # 163 tests: engine, service, gate, actions, register, import, receipt, JQL property, policy
 forge lint
 forge deploy -e development
 forge install --site <your-site>.atlassian.net --product jira -e development
@@ -121,6 +131,8 @@ Requires Node `^22.23.4 || ^24.22.1 || >=26.12.1` for the Forge CLI. The engine 
 - **The gate needs company-managed projects.** Jira only offers app workflow validators in company-managed project workflows. In team-managed projects the panel, Rovo agent and MCP tools work, but there is no gate.
 - **Rovo may filter approval requests.** In testing, Rovo's own content filter blocked prompts asking the agent to approve or override before the agent saw them. Nothing was approved either way, but you won't always see the agent's own refusal.
 - **MCP is a preview.** A site admin has to enable the app's MCP tools in Atlassian Administration, and each client signs in with OAuth.
-- **Not built:** the global register page from the original plan (strategy register, ledger table, threshold explorer). Real market data, charts libraries, Marketplace listing and live trading were out of scope.
+- **JQL values are a cache.** The verdict property is written after each change to a record (and for every record when the policy changes). If a write fails it is logged and the save still succeeds, so a JQL result can lag the panel until the next change. The panel, gate and register always compute live.
+- **The register shows at most 200 records**, filtered to work items the viewer can see in Jira.
+- **Not built:** real market data, charts libraries, Marketplace listing and live trading were out of scope.
 
 Decision support for strategy governance, not investment advice.
