@@ -12,3 +12,8 @@ test('validator module loads and exports validate', async () => {
   const mod = await import('../src/validator.js');
   assert.equal(typeof mod.validate, 'function');
 });
+
+test('rovo/MCP action module loads and exports every manifest handler', async () => {
+  const mod = await import('../src/rovo.js');
+  for (const name of ['getVerdict', 'checkStrategyReady', 'logTrial']) assert.equal(typeof mod[name], 'function', name);
+});

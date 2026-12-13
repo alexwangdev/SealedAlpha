@@ -12,19 +12,127 @@ modules:
       name: Sealed Alpha gate
       description: Blocks the transition unless the Sealed Alpha verdict is PASS or an independent approver recorded an override. Fails closed if the record cannot be read.
       function: gate
+  rovo:agent:
+    - key: sealed-alpha-agent
+      name: Sealed Alpha
+      description: Explains Sealed Alpha verdicts and answers "how many tries did it take". Read-only; never approves.
+      icon: resource:icons;sealed-alpha.svg
+      prompt: resource:rovo-prompt;prompt.txt
+      conversationStarters:
+        - How many tries did this strategy take?
+        - Explain this work item's Sealed Alpha verdict
+        - Is this strategy ready to go live?
+      actions:
+        - get-verdict
+        - check-strategy-ready
+  rovo:mcp:
+    - key: sealed-alpha-mcp
+      name: Sealed Alpha
+      tools:
+        - log-trial
+        - check-strategy-ready
+        - get-verdict
+  action:
+    - key: get-verdict
+      name: Get verdict
+      function: get-verdict-fn
+      actionVerb: GET
+      description: |
+        Read the Sealed Alpha verdict for a Jira work item: how many trials were logged, raw Sharpe,
+        luck threshold, confidence it beats luck (needs at least 95%), seal status, override, and the
+        plain-language reasons. Read-only.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira work item key, for example SAG-1. Optional when opened on a work item.
+    - key: check-strategy-ready
+      name: Check strategy ready
+      function: check-ready-fn
+      actionVerb: GET
+      description: |
+        Check whether a strategy on a Jira work item may go live: the same rule as the Sealed Alpha
+        workflow gate (PASS, or an independent override). Call this before proposing that any
+        strategy goes live. Read-only; it never approves anything.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira work item key, for example SAG-1. Optional when opened on a work item.
+    - key: log-trial
+      name: Log trial
+      function: log-trial-fn
+      actionVerb: CREATE
+      description: |
+        Append one backtest trial to the work item's append-only, hash-chained Sealed Alpha ledger.
+        Log every variant you try, including failures. Trials cannot be deleted.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: true
+          description: Jira work item key the strategy is tracked on, for example SAG-1.
+        params:
+          title: Parameters summary
+          type: string
+          required: true
+          description: Short summary of this variant's parameters, for example "lookback=20 z=1.5".
+        dataWindow:
+          title: Data window
+          type: string
+          required: true
+          description: In-sample data window used, for example "2015-01-01..2023-12-31".
+        sharpeAnn:
+          title: Annualized Sharpe
+          type: number
+          required: true
+          description: Annualized Sharpe ratio of this trial, after costs if costs were included.
+        observations:
+          title: Observations
+          type: integer
+          required: true
+          description: Number of daily return observations in the backtest.
+        tradeCount:
+          title: Trade count
+          type: integer
+          required: true
+          description: Number of trades in the backtest.
+        costsIncluded:
+          title: Costs included
+          type: boolean
+          required: true
+          description: True if transaction costs and slippage were included.
   function:
     - key: resolver
       handler: index.handler
     - key: gate
       handler: validator.validate
+    - key: get-verdict-fn
+      handler: rovo.getVerdict
+    - key: check-ready-fn
+      handler: rovo.checkStrategyReady
+    - key: log-trial-fn
+      handler: rovo.logTrial
 resources:
   - key: panel
     path: src/frontend/panel.jsx
   - key: icons
     path: static/icons
+  - key: rovo-prompt
+    path: rovo
 app:
   runtime:
     name: nodejs22.x
+  rovo:
+    tag: salpha
+    description: Count every backtest try and check the deflated-Sharpe verdict before a strategy goes live
+    keywords:
+      - backtest
+      - overfitting
+      - deflated-sharpe
+      - trial-ledger
   id: ari:cloud:ecosystem::app/7be389f2-2a3c-45ec-8415-5389b9c069a9
 permissions:
   scopes:
