@@ -166,6 +166,7 @@ function Bars({ verdict, policy }) {
       <Text>
         Confidence it beats luck: <Strong>{pct(verdict.confidence)}</Strong> (needs ≥ {barText(policy ? policy.confidenceBar : 0.95)})
       </Text>
+      {verdict.diagnostics && verdict.diagnostics.lines.map((l) => <Text key={l}>{l}</Text>)}
     </Stack>
   );
 }

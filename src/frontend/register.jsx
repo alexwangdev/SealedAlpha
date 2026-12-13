@@ -20,7 +20,7 @@ function Register({ data }) {
     );
   }
   const head = {
-    cells: ['Work item', 'Candidate', 'Tries', 'Raw Sharpe', 'Luck threshold', 'Confidence', 'Verdict', 'Seal', 'Override']
+    cells: ['Work item', 'Candidate', 'Tries', 'Raw Sharpe', 'Luck threshold', 'Sharpe needed', 'Max tries', 'Confidence', 'Verdict', 'Seal', 'Override']
       .map((c) => ({ key: c, content: c })),
   };
   const body = rows.map((r) => ({
@@ -31,6 +31,8 @@ function Register({ data }) {
       { key: 't', content: String(r.tries) },
       { key: 'r', content: fx(r.rawSharpeAnn) },
       { key: 'h', content: r.verdict === 'VOID' ? '—' : fx(r.threshold) },
+      { key: 'q', content: r.verdict === 'VOID' ? '—' : fx(r.requiredSharpe) },
+      { key: 'm', content: r.maxTries === null || r.maxTries === undefined || r.verdict === 'VOID' ? '—' : `${r.maxTries.toLocaleString('en-US')}${r.maxTriesUnlimited ? '+' : ''}` },
       { key: 'c', content: pct(r.confidence) },
       { key: 'v', content: r.verdict ? <Lozenge appearance={VERDICT_APPEARANCE[r.verdict]} isBold>{r.verdict}</Lozenge> : <Lozenge>NO CANDIDATE</Lozenge> },
       { key: 's', content: SEAL_LABEL[r.sealState] },
@@ -39,7 +41,7 @@ function Register({ data }) {
   }));
   return (
     <Stack space="space.100">
-      <Text>Sorted by confidence it beats luck, worst first. Numbers are computed live, the same way as on each work item's panel.</Text>
+      <Text>Sorted by confidence it beats luck, worst first. Numbers are computed live, the same way as on each work item's panel. Sharpe needed: the lowest Sharpe that would pass after this many tries. Max tries: the most tries after which this Sharpe would still pass.</Text>
       {data.policy && <Text><Em>{data.policy}</Em></Text>}
       <DynamicTable head={head} rows={body} />
       {data.capped && <Text><Em>Showing the first 200 of {data.totalRecords} records.</Em></Text>}

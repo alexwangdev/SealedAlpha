@@ -59,6 +59,7 @@ export function buildReceipt({ issueKey, state, policy = DEFAULT_POLICY, generat
     L.push(`- Raw Sharpe ${fx(v.rawSharpeAnn)} vs luck threshold ${v.verdict === 'VOID' ? '— (not computed: seal broken)' : fx(v.threshold)} after ${v.effectiveTrials} ${v.effectiveTrials === 1 ? 'try' : 'tries'} (${v.dispersionLabel}, SD ${fx(v.dispersion)})`);
     if (v.effectiveTrials !== v.trialCount) L.push(`- Effective trials ${v.effectiveTrials} of ${v.trialCount} logged — reason: ${inline(c.effectiveTrialsReason)}`);
     L.push(`- Confidence it beats luck: ${pct(v.confidence)} (needs ≥ ${Math.round(policy.confidenceBar * 1000) / 10}%)`);
+    if (v.diagnostics) for (const l of v.diagnostics.lines) L.push(`- ${l}`);
     L.push(`- Observations ${c.observations} · trades ${c.tradeCount} · costs included: ${c.costsIncluded ? 'yes' : 'no'} · skew ${fx(c.skew)} · kurtosis ${fx(c.kurtosis)}`);
     L.push('');
     L.push('Reasons:');

@@ -4,6 +4,7 @@
 // The engine never phrases 1 - DSR as "probability of overfitting".
 
 import { luckThreshold, deflatedSharpe } from './dsr.js';
+import { passDiagnostics } from './diagnostics.js';
 
 export const MIN_OBSERVATIONS = 60;
 export const MIN_TRADES = 30;
@@ -71,6 +72,7 @@ export function evaluateVerdict(input) {
     threshold,
     rawSharpeAnn: input.rawSharpeAnn,
     holdoutSharpeAnn: input.holdoutSharpeAnn ?? null,
+    diagnostics: null,
   };
 
   // 1. VOID: the sealed record no longer matches what is being judged.
@@ -98,6 +100,13 @@ export function evaluateVerdict(input) {
     kurtosis: input.kurtosis ?? 3,
   });
   const dsrValid = dsrResult.denominatorValid;
+  // What it would take to pass (F6). Only meaningful when the DSR itself is defined.
+  if (dsrValid) {
+    base.diagnostics = passDiagnostics({
+      srAnn: input.rawSharpeAnn, n: nEff, sd, sr0Ann: threshold, observations: input.observations,
+      skew: input.skew ?? 0, kurtosis: input.kurtosis ?? 3, bar: BAR,
+    });
+  }
   const detail = describeDsr(input, N, nEff, sd, threshold, dsrResult, dispersionLabel, effectiveNote);
 
   // 2. FAIL (definitive): failures that do not depend on the holdout being entered.

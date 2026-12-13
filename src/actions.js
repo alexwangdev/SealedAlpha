@@ -77,6 +77,7 @@ export function summarize(issueKey, state, policy = DEFAULT_POLICY) {
     confidenceItBeatsLuckPct: pct(verdict.confidence),
     needsPct: Math.round(policy.confidenceBar * 1000) / 10,
     policy: policyLine(policy),
+    whatItWouldTake: verdict.diagnostics ? verdict.diagnostics.lines : [],
     trialsLogged: verdict.trialCount,
     effectiveTrialsUsed: verdict.effectiveTrials,
     reasons: verdict.reasons,
