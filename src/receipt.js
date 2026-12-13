@@ -5,10 +5,10 @@ import {
   computeVerdict, sealStateOf, sealedChanges, overrideApplies, auditChains,
 } from './service.js';
 import { trialSharpeSd } from './engine/ledger.js';
-import { DSR_BAR, MIN_TRADES, MIN_OBSERVATIONS } from './engine/verdict.js';
+import { DEFAULT_POLICY, policyLine } from './policy.js';
 import { APP_VERSION, ENGINE_ID } from './version.js';
 
-export const DEFAULT_POLICY = { confidenceBar: DSR_BAR, minTrades: MIN_TRADES, minObservations: MIN_OBSERVATIONS };
+export { DEFAULT_POLICY };
 
 const DEMO_PREFIX = 'demo:';
 const SEAL_TEXT = {
@@ -42,7 +42,7 @@ export function buildReceipt({ issueKey, state, policy = DEFAULT_POLICY, generat
   L.push(`# Sealed Alpha audit receipt — ${inline(issueKey)}`);
   L.push('');
   L.push(`Generated ${generatedAt} by Sealed Alpha ${APP_VERSION}. Verdict engine: ${ENGINE_ID}.`);
-  L.push(`Policy used: confidence ≥ ${Math.round(policy.confidenceBar * 1000) / 10}% · trades ≥ ${policy.minTrades} · observations ≥ ${policy.minObservations}.`);
+  L.push(`${policyLine(policy).replace(/^Policy:/, 'Policy used:')}${policy.updatedAt ? ` (set ${policy.updatedAt})` : ' (default)'}.`);
   L.push('');
   L.push('## How many tries did it take?');
   L.push('');

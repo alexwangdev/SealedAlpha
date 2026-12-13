@@ -7,6 +7,7 @@ import { asUser, route } from '@forge/api';
 import { ValidationError } from './service.js';
 import { forgeService } from './forge-service.js';
 import { thresholdExplorer } from './engine/dsr.js';
+import { policyLine } from './policy.js';
 
 const Resolver = ResolverModule.default ?? ResolverModule;
 const service = forgeService();
@@ -49,6 +50,7 @@ resolver.define('getRegister', async () => {
     return {
       ok: true,
       rows,
+      policy: policyLine(await service.policy()),
       totalRecords: ids.length,
       capped: ids.length > REGISTER_CAP,
       hidden: capped.length - issues.length,

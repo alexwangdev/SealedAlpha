@@ -93,7 +93,7 @@ resolver.define('logTrial', handle(async (req, c, p) => ({ view: await service.l
 
 resolver.define('getReceipt', handle(async (req, c) => {
   const state = await service.load(c.issueId);
-  return { receipt: buildReceipt({ issueKey: c.issueId.key ?? c.issueId.id, state, generatedAt: new Date().toISOString() }) };
+  return { receipt: buildReceipt({ issueKey: c.issueId.key ?? c.issueId.id, state, policy: await service.policy(), generatedAt: new Date().toISOString() }) };
 }));
 
 resolver.define('importTrials', handle(async (req, c, p) => {

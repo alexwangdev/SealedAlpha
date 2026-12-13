@@ -9,6 +9,11 @@ export const MIN_OBSERVATIONS = 60;
 export const MIN_TRADES = 30;
 export const DSR_BAR = 0.95;
 
+/** Percent text for a bar: 0.95 -> "95%", 0.975 -> "97.5%". */
+export function barText(bar) {
+  return `${Math.round(bar * 1000) / 10}%`;
+}
+
 /**
  * @param {object} input
  * @param {number} input.rawSharpeAnn          best raw Sharpe being judged (annualized)
@@ -23,9 +28,16 @@ export const DSR_BAR = 0.95;
  * @param {number} input.tradeCount
  * @param {number|null} [input.holdoutSharpeAnn] null until the holdout is entered
  * @param {'valid'|'mismatch'|'trials-after-seal'|'missing'} input.sealState
+ * @param {{confidenceBar?: number, minTrades?: number, minObservations?: number}} [input.policy]
+ *        thresholds; each defaults to DSR_BAR, MIN_TRADES, MIN_OBSERVATIONS
  */
 export function evaluateVerdict(input) {
   const N = input.trialCount;
+  const pol = input.policy || {};
+  const BAR = pol.confidenceBar ?? DSR_BAR;
+  const MIN_T = pol.minTrades ?? MIN_TRADES;
+  const MIN_OBS = pol.minObservations ?? MIN_OBSERVATIONS;
+  const BAR_TEXT = barText(BAR);
   const reasons = [];
 
   // Dispersion: fall back to 1.0 with a label when the ledger has fewer than 2 trials.
@@ -76,7 +88,7 @@ export function evaluateVerdict(input) {
   }
 
   const holdoutEntered = input.holdoutSharpeAnn !== null && input.holdoutSharpeAnn !== undefined;
-  const observationsOk = input.observations >= MIN_OBSERVATIONS;
+  const observationsOk = input.observations >= MIN_OBS;
 
   const dsrResult = deflatedSharpe({
     srAnn: input.rawSharpeAnn,
@@ -92,14 +104,14 @@ export function evaluateVerdict(input) {
   //    A DSR shortfall counts only when the sample is long enough for the estimate to be reliable.
   const failures = [];
   if (!input.costsIncluded) failures.push('Costs are not included in the backtest.');
-  if (input.tradeCount < MIN_TRADES) {
-    failures.push(`Only ${input.tradeCount} trades; at least ${MIN_TRADES} are needed.`);
+  if (input.tradeCount < MIN_T) {
+    failures.push(`Only ${input.tradeCount} trades; at least ${MIN_T} are needed.`);
   }
   if (holdoutEntered && input.holdoutSharpeAnn <= 0) {
     failures.push(`Holdout Sharpe is ${input.holdoutSharpeAnn.toFixed(2)}, not above zero.`);
   }
-  if (observationsOk && dsrValid && dsrResult.dsr < DSR_BAR) {
-    failures.push(`Not distinguishable from luck: confidence ${pct(dsrResult.dsr)} is below the 95% bar.`);
+  if (observationsOk && dsrValid && dsrResult.dsr < BAR) {
+    failures.push(`Not distinguishable from luck: confidence ${pct(dsrResult.dsr)} is below the ${BAR_TEXT} bar.`);
   }
   if (failures.length > 0) {
     return {
@@ -112,7 +124,7 @@ export function evaluateVerdict(input) {
   const inconclusive = [];
   if (input.sealState === 'missing') inconclusive.push('NOT SEALED — seal the criteria before the holdout.');
   if (!observationsOk) {
-    inconclusive.push(`Only ${input.observations} daily observations; at least ${MIN_OBSERVATIONS} are needed.`);
+    inconclusive.push(`Only ${input.observations} daily observations; at least ${MIN_OBS} are needed.`);
   }
   if (!holdoutEntered) inconclusive.push('Holdout result has not been entered yet.');
   if (!dsrValid) {
@@ -124,20 +136,20 @@ export function evaluateVerdict(input) {
       dsr: dsrValid ? dsrResult.dsr : null, confidence: dsrValid ? dsrResult.dsr : null,
       reasons: [
         ...inconclusive,
-        ...(dsrValid ? [`Confidence so far: ${pct(dsrResult.dsr)} (needs ≥ 95%).`] : []),
+        ...(dsrValid ? [`Confidence so far: ${pct(dsrResult.dsr)} (needs ≥ ${BAR_TEXT}).`] : []),
         ...detail,
       ],
     };
   }
 
   // 4. PASS: sealed, every hard gate clear, DSR at or above the bar.
-  if (dsrResult.dsr < DSR_BAR) {
+  if (dsrResult.dsr < BAR) {
     // Unreachable in practice: the FAIL gate above already covered it. Kept as a guard.
     throw new Error('verdict invariant violated: PASS reached with DSR below the bar');
   }
   return {
     ...base, verdict: 'PASS', dsr: dsrResult.dsr, confidence: dsrResult.dsr,
-    reasons: [`Beats luck: confidence ${pct(dsrResult.dsr)} clears the 95% bar.`, ...detail],
+    reasons: [`Beats luck: confidence ${pct(dsrResult.dsr)} clears the ${BAR_TEXT} bar.`, ...detail],
   };
 }
 

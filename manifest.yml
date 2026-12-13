@@ -15,6 +15,14 @@ modules:
       render: native
       title: Sealed Alpha
       icon: resource:icons;sealed-alpha.svg
+  jira:adminPage:
+    - key: sealed-alpha-policy
+      resource: admin
+      resolver:
+        function: admin-resolver
+      render: native
+      title: Sealed Alpha policy
+      icon: resource:icons;sealed-alpha.svg
   jira:entityProperty:
     - key: sealed-alpha-verdict-property
       entityType: issue
@@ -155,6 +163,8 @@ modules:
       handler: index.handler
     - key: register-resolver
       handler: register.handler
+    - key: admin-resolver
+      handler: admin.handler
     - key: gate
       handler: validator.validate
     - key: get-verdict-fn
@@ -170,6 +180,8 @@ resources:
     path: src/frontend/panel.jsx
   - key: register
     path: src/frontend/register.jsx
+  - key: admin
+    path: src/frontend/admin.jsx
   - key: icons
     path: static/icons
   - key: rovo-prompt

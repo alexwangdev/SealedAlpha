@@ -10,9 +10,10 @@ const PREFIX = 'Sealed Alpha';
  * @param {object} deps
  * @param {(key: string) => Promise<string>} deps.resolveIssueId   key -> numeric id (Jira REST)
  * @param {(issueId: string) => Promise<object|undefined>} deps.loadState  raw stored record
+ * @param {() => Promise<object>} [deps.loadPolicy]  current policy thresholds (defaults if absent)
  * @returns {Promise<{ result: boolean, errorMessage?: string }>}
  */
-export async function checkTransition(args, { resolveIssueId, loadState }) {
+export async function checkTransition(args, { resolveIssueId, loadState, loadPolicy }) {
   try {
     const issue = args && args.issue;
     if (!issue || (!issue.id && !issue.key)) {
@@ -25,7 +26,8 @@ export async function checkTransition(args, { resolveIssueId, loadState }) {
     if (!state) {
       return block('no strategy record on this work item. Log trials and a candidate before going live.');
     }
-    const decision = gateDecision(state);
+    const policy = loadPolicy ? await loadPolicy() : undefined;
+    const decision = gateDecision(state, policy);
     if (decision.allowed) return { result: true };
     return { result: false, errorMessage: decision.message };
   } catch (e) {

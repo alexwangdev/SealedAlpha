@@ -4,6 +4,7 @@ import { kvs } from '@forge/kvs';
 import { asApp, route } from '@forge/api';
 import { checkTransition } from './gate.js';
 import { issueStorageKey } from './service.js';
+import { POLICY_KEY, normalizePolicy } from './policy.js';
 
 async function resolveIssueId(key) {
   const res = await asApp().requestJira(route`/rest/api/3/issue/${key}?fields=id`, {
@@ -18,6 +19,7 @@ export const validate = async (args) => {
   const outcome = await checkTransition(args, {
     resolveIssueId,
     loadState: (issueId) => kvs.get(issueStorageKey(issueId)),
+    loadPolicy: async () => normalizePolicy(await kvs.get(POLICY_KEY)),
   });
   if (!outcome.result) console.log('Sealed Alpha gate blocked transition', args && args.issue && args.issue.key);
   return outcome;

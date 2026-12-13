@@ -16,6 +16,9 @@ const SEAL_LABEL = {
   'trials-after-seal': ['SEAL STALE', 'removed', 'Trials were logged after sealing. Reseal to get a verdict.'],
 };
 
+const barText = (bar) => `${Math.round(bar * 1000) / 10}%`;
+const policyText = (p) => (p ? `Policy: confidence ≥ ${barText(p.confidenceBar)} · trades ≥ ${p.minTrades} · observations ≥ ${p.minObservations}` : null);
+
 const pct = (x) => (x === null || x === undefined ? '—' : `${Math.round(x * 100)}%`);
 const fx = (x, d = 2) => (x === null || x === undefined ? '—' : Number(x).toFixed(d));
 
@@ -146,7 +149,7 @@ function OverrideForm({ onSubmit, busy }) {
 
 // ---------- sections ----------
 
-function Bars({ verdict }) {
+function Bars({ verdict, policy }) {
   const raw = Math.max(0, verdict.rawSharpeAnn);
   const bar = Math.max(0, verdict.threshold);
   const scale = Math.max(raw, bar, 0.1) * 1.15;
@@ -161,7 +164,7 @@ function Bars({ verdict }) {
       </Text>
       <ProgressBar value={bar / scale} ariaLabel="Luck threshold" />
       <Text>
-        Confidence it beats luck: <Strong>{pct(verdict.confidence)}</Strong> (needs ≥ 95%)
+        Confidence it beats luck: <Strong>{pct(verdict.confidence)}</Strong> (needs ≥ {barText(policy ? policy.confidenceBar : 0.95)})
       </Text>
     </Stack>
   );
@@ -368,7 +371,8 @@ const App = () => {
         </Inline>
       )}
 
-      {v && v.verdict !== 'VOID' && <Bars verdict={v} />}
+      {v && v.verdict !== 'VOID' && <Bars verdict={v} policy={view.policy} />}
+      {view.policy && <Text><Em>{policyText(view.policy)}</Em></Text>}
 
       {v && (
         <Stack space="space.050">

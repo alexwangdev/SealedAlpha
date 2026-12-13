@@ -9,6 +9,7 @@
 import { ValidationError, computeVerdict, gateDecision, overrideApplies, sealStateOf } from './service.js';
 import { trialSharpeSd } from './engine/ledger.js';
 import { parseTrialBatch } from './batch.js';
+import { DEFAULT_POLICY, policyLine } from './policy.js';
 
 const ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,99}-[1-9][0-9]{0,17}$/;
 
@@ -39,8 +40,8 @@ const SEAL_TEXT = {
 };
 
 /** Plain, agent-friendly summary of one record. Read-only. */
-export function summarize(issueKey, state) {
-  const verdict = computeVerdict(state);
+export function summarize(issueKey, state, policy = DEFAULT_POLICY) {
+  const verdict = computeVerdict(state, policy);
   const sealState = sealStateOf(state);
   const tries = state.trials.count;
   const base = {
@@ -74,7 +75,8 @@ export function summarize(issueKey, state) {
     rawSharpe: r2(state.candidate.rawSharpeAnn),
     luckThreshold: r2(verdict.threshold),
     confidenceItBeatsLuckPct: pct(verdict.confidence),
-    needsPct: 95,
+    needsPct: Math.round(policy.confidenceBar * 1000) / 10,
+    policy: policyLine(policy),
     trialsLogged: verdict.trialCount,
     effectiveTrialsUsed: verdict.effectiveTrials,
     reasons: verdict.reasons,
@@ -139,15 +141,16 @@ export function createActions(deps) {
       if (empty(state)) {
         return { ok: true, issueKey: key, howManyTries: 0, verdict: null, answer: 'No trials logged. How many tries did it take?' };
       }
-      return { ok: true, ...summarize(key, state) };
+      return { ok: true, ...summarize(key, state, await service.policy()) };
     }),
 
     /** GET: would the workflow gate let this go live right now? Same rule as the validator. */
     checkStrategyReady: (payload, context) => wrap(async () => {
       const { key, issueId } = await visibleIssue(payload, context);
       const state = await service.load(issueId);
-      const gate = gateDecision(empty(state) ? null : state);
-      const summary = empty(state) ? { howManyTries: 0 } : summarize(key, state);
+      const pol = await service.policy();
+      const gate = gateDecision(empty(state) ? null : state, pol);
+      const summary = empty(state) ? { howManyTries: 0 } : summarize(key, state, pol);
       const message = gate.allowed
         ? (gate.overridden
           ? `Ready only by override: the verdict is ${gate.verdict}, but an independent approver recorded an override.`

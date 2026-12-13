@@ -39,7 +39,8 @@ function Register({ data }) {
   }));
   return (
     <Stack space="space.100">
-      <Text>Sorted by confidence it beats luck, worst first. Confidence needs ≥ 95%. Numbers are computed live, the same way as on each work item's panel.</Text>
+      <Text>Sorted by confidence it beats luck, worst first. Numbers are computed live, the same way as on each work item's panel.</Text>
+      {data.policy && <Text><Em>{data.policy}</Em></Text>}
       <DynamicTable head={head} rows={body} />
       {data.capped && <Text><Em>Showing the first 200 of {data.totalRecords} records.</Em></Text>}
       {data.hidden > 0 && <Text><Em>{data.hidden} record(s) are on work items you can't see and are not shown.</Em></Text>}

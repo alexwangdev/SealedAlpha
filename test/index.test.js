@@ -22,3 +22,8 @@ test('rovo/MCP action module loads and exports every manifest handler', async ()
   const mod = await import('../src/rovo.js');
   for (const name of ['getVerdict', 'checkStrategyReady', 'logTrial', 'logTrials']) assert.equal(typeof mod[name], 'function', name);
 });
+
+test('admin module loads and exports a handler', async () => {
+  const mod = await import('../src/admin.js');
+  assert.equal(typeof mod.handler, 'function');
+});

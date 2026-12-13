@@ -12,7 +12,10 @@ export const issueStorageKey = (issueId) => `sa:issue:${issueId}`;
 export const INDEX_KEY = 'sa:index';
 const PANEL_RECENT = 10;
 
-export class ValidationError extends Error {}
+import { ValidationError } from './errors.js';
+import { POLICY_KEY, DEFAULT_POLICY, normalizePolicy } from './policy.js';
+
+export { ValidationError };
 
 /** Issue reference: a bare id (string or number) or { id, key }. */
 export function issueRef(issue) {
@@ -119,7 +122,7 @@ export function sealedChanges(seal, candidate) {
 }
 
 /** Verdict for the current state, or null when there is no candidate yet. */
-export function computeVerdict(state) {
+export function computeVerdict(state, policy = DEFAULT_POLICY) {
   const c = state.candidate;
   if (!c) return null;
   // The trial being judged counts even if it was never logged: N is at least 1.
@@ -137,6 +140,7 @@ export function computeVerdict(state) {
     tradeCount: c.tradeCount,
     holdoutSharpeAnn: state.holdout ? state.holdout.sharpeAnn : null,
     sealState: sealStateOf(state),
+    policy: policy || DEFAULT_POLICY,
   });
 }
 
@@ -152,9 +156,9 @@ export function overrideApplies(state) {
 }
 
 /** Workflow gate decision (used by the validator in step 3). Fails closed. */
-export function gateDecision(state) {
+export function gateDecision(state, policy = DEFAULT_POLICY) {
   if (!state) return { allowed: false, message: 'Sealed Alpha could not read this strategy record, so the transition is blocked.' };
-  const v = computeVerdict(state);
+  const v = computeVerdict(state, policy);
   if (!v) return { allowed: false, message: 'Sealed Alpha: no candidate recorded. Log trials and a candidate before going live.' };
   if (v.verdict === 'PASS') return { allowed: true, verdict: v.verdict };
   if (overrideApplies(state)) return { allowed: true, verdict: v.verdict, overridden: true };
@@ -244,11 +248,15 @@ export function createService({ store, now = () => new Date().toISOString(), onS
     return (await store.get(issueStorageKey(issueRef(issue).id))) ?? emptyIssueState();
   }
 
-  async function save(issue, state) {
+  async function policy() {
+    return normalizePolicy(await store.get(POLICY_KEY));
+  }
+
+  async function save(issue, state, pol) {
     const ref = issueRef(issue);
     const at = now();
     if (ref.key) state.issueKey = ref.key;
-    const verdict = computeVerdict(state);
+    const verdict = computeVerdict(state, pol ?? await policy());
     state.verdictCache = verdict ? { verdict: verdict.verdict, confidence: verdict.confidence, at } : null;
     await store.set(issueStorageKey(ref.id), state);
     const index = (await store.get(INDEX_KEY)) ?? {};
@@ -264,8 +272,14 @@ export function createService({ store, now = () => new Date().toISOString(), onS
     return state;
   }
 
-  function view(state, viewerAccountId) {
-    const verdict = computeVerdict(state);
+  async function saveAndView(issue, state, by) {
+    const pol = await policy();
+    await save(issue, state, pol);
+    return view(state, by, pol);
+  }
+
+  function view(state, viewerAccountId, pol = DEFAULT_POLICY) {
+    const verdict = computeVerdict(state, pol);
     const sealState = sealStateOf(state);
     return {
       empty: state.trials.count === 0 && !state.candidate,
@@ -287,6 +301,7 @@ export function createService({ store, now = () => new Date().toISOString(), onS
       override: state.override,
       overrideActive: overrideApplies(state),
       overrideLog: state.overrideLog,
+      policy: pol,
       canOverride: !!verdict && verdict.verdict !== 'PASS' && !!viewerAccountId &&
         viewerAccountId !== state.author && !overrideApplies(state),
     };
@@ -295,6 +310,7 @@ export function createService({ store, now = () => new Date().toISOString(), onS
   return {
     load,
     view,
+    policy,
 
     /** The stored index: { [issueId]: { issueKey, name, verdict, ... } }. */
     async index() {
@@ -303,16 +319,35 @@ export function createService({ store, now = () => new Date().toISOString(), onS
 
     /** Register rows for the given issues (already filtered to what the viewer can see), worst first. */
     async register(issues) {
+      const pol = await policy();
       const rows = [];
       for (const issue of issues) {
         const state = await store.get(issueStorageKey(issueRef(issue).id));
-        if (state) rows.push(registerRow(issueRef(issue), state));
+        if (state) rows.push(registerRow(issueRef(issue), state, pol));
       }
       return sortRegister(rows);
     },
 
+    /**
+     * After a policy change: recompute every indexed record's cached verdict, index entry and JQL
+     * property under the new policy. Trial ledgers, seals and overrides are not touched.
+     */
+    async refreshAll(limit = 500) {
+      const index = (await store.get(INDEX_KEY)) ?? {};
+      const ids = Object.keys(index).slice(0, limit);
+      const pol = await policy();
+      let refreshed = 0;
+      for (const id of ids) {
+        const state = await store.get(issueStorageKey(id));
+        if (!state) continue;
+        await save({ id, key: state.issueKey ?? null }, state, pol);
+        refreshed++;
+      }
+      return { refreshed, total: Object.keys(index).length };
+    },
+
     async getView(issueId, viewer) {
-      return view(await load(issueId), viewer);
+      return view(await load(issueId), viewer, await policy());
     },
 
     async logTrial(issueId, by, input) {
@@ -320,7 +355,7 @@ export function createService({ store, now = () => new Date().toISOString(), onS
       const state = await load(issueId);
       if (!state.author) state.author = by;
       state.trials = appendTrial(state.trials, { ...trial, loggedBy: by, loggedAt: now() });
-      return view(await save(issueId, state), by);
+      return saveAndView(issueId, state, by);
     },
 
     /**
@@ -335,7 +370,7 @@ export function createService({ store, now = () => new Date().toISOString(), onS
       let ledger = state.trials;
       for (const t of trials) ledger = appendTrial(ledger, { ...parseTrial(t), loggedBy: by, loggedAt: at });
       state.trials = ledger;
-      return view(await save(issueId, state), by);
+      return saveAndView(issueId, state, by);
     },
 
     async saveCandidate(issueId, by, input) {
@@ -343,7 +378,7 @@ export function createService({ store, now = () => new Date().toISOString(), onS
       const state = await load(issueId);
       if (!state.author) state.author = by;
       state.candidate = candidate;
-      return view(await save(issueId, state), by);
+      return saveAndView(issueId, state, by);
     },
 
     /** Seal the candidate. Resealing clears any holdout: a holdout must follow the seal it tests. */
@@ -365,8 +400,8 @@ export function createService({ store, now = () => new Date().toISOString(), onS
         comment: null,
       };
       state.holdout = null;
-      await save(issueId, state);
-      return { seal: state.seal, view: view(state, by) };
+      const v = await saveAndView(issueId, state, by);
+      return { seal: state.seal, view: v };
     },
 
     /** Record where the seal hash was published (Jira comment id), or that publishing failed. */
@@ -385,13 +420,13 @@ export function createService({ store, now = () => new Date().toISOString(), onS
       }
       if (state.holdout) throw new ValidationError('A holdout result is already recorded for this seal. Reseal to test again.');
       state.holdout = { sharpeAnn, enteredBy: by, enteredAt: now(), sealHash: state.seal.hash };
-      return view(await save(issueId, state), by);
+      return saveAndView(issueId, state, by);
     },
 
     async recordOverride(issueId, by, input) {
       const reason = str(input.reason, 'Override reason', { maxLength: 1000 });
       const state = await load(issueId);
-      const verdict = computeVerdict(state);
+      const verdict = computeVerdict(state, await policy());
       if (!verdict) throw new ValidationError('Nothing to override: no candidate recorded.');
       if (verdict.verdict === 'PASS') throw new ValidationError('The verdict is PASS; no override is needed.');
       const check = validateOverride({ author: state.author, approver: by, reason });
@@ -406,14 +441,13 @@ export function createService({ store, now = () => new Date().toISOString(), onS
       const entry = { ...body, hash: chainHash(prev, body) };
       state.override = entry;
       state.overrideLog = [...state.overrideLog, entry];
-      return view(await save(issueId, state), by);
+      return saveAndView(issueId, state, by);
     },
 
     /** Replace this issue's record with demo data. Returns { view, seal } (seal to publish, if any). */
     async loadDemo(issueId, viewer, buildDemo) {
       const state = buildDemo(now);
-      await save(issueId, state);
-      return { view: view(state, viewer), seal: state.seal };
+      return { view: await saveAndView(issueId, state, viewer), seal: state.seal };
     },
   };
 }
