@@ -3,10 +3,12 @@
 //   F6 triesBudget:    the most tries after which this Sharpe would still reach the bar.
 //   F7 minTrackRecord: the daily observations this Sharpe needs to reach the bar against the
 //                      luck threshold (minimum track record length, Bailey & López de Prado 2012).
+//   harveyLiuHaircut:  a second, independent method (Harvey & Liu 2015): the Sharpe left after a
+//                      multiple-testing adjustment of its p-value.
 // All three are checked against the deflatedSharpe() the verdict uses, so they agree with it.
 
 import { luckThreshold, deflatedSharpe, TRADING_DAYS } from './dsr.js';
-import { normInv } from './stats.js';
+import { normInv, normCdf } from './stats.js';
 
 export const TRIES_BUDGET_CAP = 10000000;
 const SHARPE_SEARCH_SPAN = 64; // annualized Sharpe above the threshold before giving up
@@ -87,6 +89,25 @@ export function minTrackRecord({ srAnn, sr0Ann, skew = 0, kurtosis = 3, bar }) {
   return t;
 }
 
+/**
+ * Harvey & Liu (2015) haircut Sharpe for the best of n tries.
+ *   t = SR · √(T/252)  →  two-sided p = 2·(1 − Φ(|t|))  →  p_adj = min(1, n·p)
+ *   SR_adj = Φ⁻¹(1 − p_adj/2) / √(T/252),  haircut = 1 − SR_adj / SR
+ * For the smallest p-value of n, Holm's adjustment equals Bonferroni's, so this is exact for the
+ * best trial without needing the others. Treats the tries as independent (conservative when they
+ * are correlated). A Sharpe at or below zero is cut entirely.
+ */
+export function harveyLiuHaircut({ srAnn, observations, n }) {
+  const years = observations / TRADING_DAYS;
+  if (!(srAnn > 0) || !(years > 0)) return { adjustedSharpe: 0, haircut: 1, pValue: 1, adjustedPValue: 1 };
+  const t = srAnn * Math.sqrt(years);
+  const p = Math.min(1, 2 * (1 - normCdf(t)));
+  const pAdj = Math.min(1, n * p);
+  // Clamp to [0, srAnn]: Φ⁻¹ is accurate to about 1e-9, which must not show as a negative haircut.
+  const adjusted = pAdj >= 1 ? 0 : Math.min(srAnn, Math.max(0, normInv(1 - pAdj / 2) / Math.sqrt(years)));
+  return { adjustedSharpe: adjusted, haircut: 1 - adjusted / srAnn, pValue: p, adjustedPValue: pAdj };
+}
+
 const fx = (x) => Number(x).toFixed(2);
 const tries = (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'try' : 'tries'}`;
 
@@ -114,8 +135,13 @@ export function passDiagnostics({ srAnn, n, sd, sr0Ann, observations, skew = 0, 
   } else {
     lines.push(`Needs about ${minDays.toLocaleString('en-US')} days of track record at this Sharpe: about ${moreDays.toLocaleString('en-US')} more days (it has ${observations.toLocaleString('en-US')}).`);
   }
+  const hl = harveyLiuHaircut({ srAnn, observations, n });
+  lines.push(hl.adjustedSharpe === 0
+    ? `Second method (Harvey–Liu): after ${tries(n)}, nothing of the ${fx(srAnn)} Sharpe survives the multiple-testing adjustment.`
+    : `Second method (Harvey–Liu): after ${tries(n)}, ${fx(srAnn)} is worth about ${fx(hl.adjustedSharpe)} (a ${Math.round(hl.haircut * 100)}% haircut).`);
   return {
     requiredSharpe: needed, maxTries: budget.maxTries, maxTriesUnlimited: budget.unlimited,
-    minTrackRecordDays: minDays, moreDaysNeeded: moreDays, lines,
+    minTrackRecordDays: minDays, moreDaysNeeded: moreDays,
+    haircutSharpe: hl.adjustedSharpe, haircut: hl.haircut, lines,
   };
 }

@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { luckThreshold, deflatedSharpe } from '../src/engine/dsr.js';
-import { requiredSharpe, triesBudget, minTrackRecord, passDiagnostics, TRIES_BUDGET_CAP } from '../src/engine/diagnostics.js';
+import { requiredSharpe, triesBudget, minTrackRecord, harveyLiuHaircut, passDiagnostics, TRIES_BUDGET_CAP } from '../src/engine/diagnostics.js';
 import { evaluateVerdict } from '../src/engine/verdict.js';
 
 const dsr = (srAnn, sr0Ann, T, skew = 0, kurtosis = 3) => deflatedSharpe({ srAnn, sr0Ann, observations: T, skew, kurtosis }).dsr;
@@ -126,5 +126,39 @@ describe('F7 minimum track record length', () => {
     assert.equal(d.moreDaysNeeded, d.minTrackRecordDays - 120);
     assert.ok(d.moreDaysNeeded > 0);
     assert.match(d.lines[2], /^Needs about [\d,]+ days of track record at this Sharpe: about [\d,]+ more days \(it has 120\)\.$/);
+  });
+});
+
+describe('Harvey–Liu haircut (second method)', () => {
+  test('one try: no haircut', () => {
+    const h = harveyLiuHaircut({ srAnn: 1.5, observations: 756, n: 1 });
+    assert.equal(h.adjustedSharpe, 1.5);
+    assert.equal(h.haircut, 0);
+  });
+  test('round trip: the adjusted Sharpe has exactly n times the p-value', () => {
+    const h = harveyLiuHaircut({ srAnn: 2.5, observations: 504, n: 20 });
+    const back = harveyLiuHaircut({ srAnn: h.adjustedSharpe, observations: 504, n: 1 });
+    assert.ok(Math.abs(back.pValue / (20 * h.pValue) - 1) < 1e-6);
+  });
+  test('story A loses everything; story B keeps about 1.71 (a 10% haircut)', () => {
+    const A = harveyLiuHaircut({ srAnn: 1.85, observations: 252, n: 200 });
+    assert.equal(A.adjustedSharpe, 0);
+    assert.equal(A.haircut, 1);
+    const B = harveyLiuHaircut({ srAnn: 1.9, observations: 756, n: 3 });
+    assert.ok(Math.abs(B.adjustedSharpe - 1.714) < 0.005, `got ${B.adjustedSharpe}`);
+    assert.ok(Math.abs(B.haircut - 0.098) < 0.005);
+  });
+  test('more tries, bigger haircut; zero or negative Sharpe is cut entirely', () => {
+    const few = harveyLiuHaircut({ srAnn: 2.5, observations: 504, n: 10 }).haircut;
+    const many = harveyLiuHaircut({ srAnn: 2.5, observations: 504, n: 1000 }).haircut;
+    assert.ok(many > few);
+    assert.equal(harveyLiuHaircut({ srAnn: 0, observations: 504, n: 5 }).haircut, 1);
+    assert.equal(harveyLiuHaircut({ srAnn: -0.4, observations: 504, n: 5 }).adjustedSharpe, 0);
+  });
+  test('appears as the fourth "what it would take" line', () => {
+    const A = evaluateVerdict({ rawSharpeAnn: 1.85, observations: 252, trialCount: 200, trialSharpeSdAnn: 1, costsIncluded: true, tradeCount: 184, holdoutSharpeAnn: null, sealState: 'missing' });
+    assert.equal(A.diagnostics.lines[3], 'Second method (Harvey–Liu): after 200 tries, nothing of the 1.85 Sharpe survives the multiple-testing adjustment.');
+    const B = evaluateVerdict({ rawSharpeAnn: 1.9, observations: 756, trialCount: 3, trialSharpeSdAnn: 1, costsIncluded: true, tradeCount: 212, holdoutSharpeAnn: 1.35, sealState: 'valid' });
+    assert.equal(B.diagnostics.lines[3], 'Second method (Harvey–Liu): after 3 tries, 1.90 is worth about 1.71 (a 10% haircut).');
   });
 });
