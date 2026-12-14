@@ -8,6 +8,12 @@ The question it puts everywhere: **How many tries did it take?**
 
 > Decision support for strategy governance. Not investment advice.
 
+| The issue panel: 200 tries behind the winner | The gate: a broken seal can't reach Done |
+|---|---|
+| ![Sealed Alpha panel on story A: 200 tries, raw Sharpe 1.85 against a luck threshold of 2.77, confidence 18%, FAIL](docs/img/panel-story-a.png) | ![Jira refusing the move to Done: Sealed Alpha verdict is VOID because the seal hash no longer matches the parameters](docs/img/gate-blocked.png) |
+
+![The register: every strategy worst first, with tries, raw Sharpe, luck threshold, Sharpe needed, max tries, confidence, verdict, seal and override](docs/img/register.png)
+
 ## The problem
 
 Backtest overfitting is a multiple-testing problem. The more variants you try, the higher the best result that luck alone produces. Reporting the winner as if it were the only trial is selection bias. Coding agents now sweep thousands of parameter combinations overnight. The trial count is the most important number in a backtest, and it is now larger and easier to hide than ever.
@@ -25,6 +31,23 @@ Each strategy is 252 daily returns of pure noise, so its true Sharpe is zero. Th
 A Sharpe of 2.48 after 100 tries can be pure luck. You can reproduce the table with `node scripts/simulate.js` (seeded, no dependencies, about 20 seconds).
 
 These are **independent** trials. Real parameter sweeps are correlated, so their effective number of trials is lower. See [Honest limitations](#honest-limitations).
+
+## Where it fits
+
+There are good open-source tools for backtest overfitting already. Sealed Alpha does a different job.
+
+| | DSR / PBO calculators | Local research ledgers and agent audit kits | Sealed Alpha |
+|---|---|---|---|
+| Who supplies the trial count | You type it in | The agent or researcher records it | A hash-chained ledger on the Jira work item counts every logged try |
+| Pre-registration | No | Sometimes, by convention | Criteria sealed with SHA-256; the hash is a Jira comment, dated by Jira |
+| Changing the goalposts | Not detected | Not detected | Any sealed field changes: VOID, with the changed fields listed |
+| Who can say "ship it" | Whoever runs the script | Whoever runs the script | The workflow gate. Only PASS, or an independent approver's override that stays red |
+| Where people see it | A notebook or report | A local dashboard | The Jira work item, the register page and JQL |
+| Methods | DSR, often PBO and other haircuts | Varies | DSR, required Sharpe, tries budget, minimum track record. No PBO: it needs every trial's daily returns (see limitations) |
+
+**DSR calculators trust the number of tries you give them. Sealed Alpha counts the tries itself, and enforces the result where the approval happens.**
+
+To see it end to end, [`examples/agent-sweep`](examples/agent-sweep) runs a 200-variant sweep on zero-edge data. Its winner (Sharpe 1.70) looks about 100% likely to beat luck if reported as the only try, and gets 37% and FAIL once all 200 tries are logged.
 
 ## How it works
 
@@ -124,7 +147,7 @@ See **[docs/JUDGE-WALKTHROUGH.md](docs/JUDGE-WALKTHROUGH.md)** for a 5-minute cl
 
 ```
 npm install
-npm test            # 198 tests: engine, pass diagnostics, holdout windows, service, gate, actions, register, import, receipt, JQL property, policy
+npm test            # 203 tests: engine, pass diagnostics, holdout windows, agent-sweep example, service, gate, actions, register, import, receipt, JQL property, policy
 forge lint
 forge deploy -e development
 forge install --site <your-site>.atlassian.net --product jira -e development
@@ -143,6 +166,7 @@ Requires Node `^22.23.4 || ^24.22.1 || >=26.12.1` for the Forge CLI. The engine 
 - **MCP is a preview.** A site admin has to enable the app's MCP tools in Atlassian Administration, and each client signs in with OAuth.
 - **JQL values are a cache.** The verdict property is written after each change to a record (and for every record when the policy changes). If a write fails it is logged and the save still succeeds, so a JQL result can lag the panel until the next change. The panel, gate and register always compute live.
 - **The register shows at most 200 records**, filtered to work items the viewer can see in Jira.
+- **No PBO (Probability of Backtest Overfitting).** PBO needs the daily returns of every trial, to re-rank them across sample splits. The ledger stores one Sharpe per trial, so it stays small enough for Forge storage and tools can log a sweep in one call. DSR, the tries budget and the minimum track record need only those numbers.
 - **Not built:** real market data, charts libraries, Marketplace listing and live trading were out of scope.
 
 Decision support for strategy governance, not investment advice.

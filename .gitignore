@@ -6,3 +6,6 @@ env.txt
 
 # Dependencies and build output
 node_modules/
+
+# Output of examples/agent-sweep/sweep.mjs
+examples/agent-sweep/out/
