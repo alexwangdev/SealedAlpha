@@ -15,7 +15,7 @@ function Register({ data }) {
   if (!rows.length) {
     return (
       <SectionMessage appearance="information" title="No strategies yet">
-        <Text>Open any work item, click the Apps icon under its title and choose Sealed Alpha. Then click Load demo A, B or C, or log your first trial. Strategies appear here, worst first.</Text>
+        <Text>Use Set up demo above to create the three demo stories in one click. Or open any work item, click the Apps icon under its title and choose Sealed Alpha, then log your first trial. Strategies appear here, worst first.</Text>
       </SectionMessage>
     );
   }
@@ -27,7 +27,7 @@ function Register({ data }) {
     key: r.issueId,
     cells: [
       { key: 'k', content: r.issueKey ? <Link href={`/browse/${r.issueKey}`}>{r.issueKey}</Link> : r.issueId },
-      { key: 'n', content: r.name ?? '—' },
+      { key: 'n', content: r.demo ? <Inline space="space.050" alignBlock="center"><Lozenge>DEMO</Lozenge><Text>{r.name ?? '—'}</Text></Inline> : (r.name ?? '—') },
       { key: 't', content: String(r.tries) },
       { key: 'r', content: fx(r.rawSharpeAnn) },
       { key: 'h', content: r.verdict === 'VOID' ? '—' : fx(r.threshold) },
@@ -114,6 +114,57 @@ function Explorer() {
   );
 }
 
+function DemoTools({ onChanged }) {
+  const [projectKey, setProjectKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const run = async (name, payload) => {
+    setBusy(true);
+    setResult(null);
+    try {
+      const r = await invoke(name, payload);
+      setResult(r);
+      if (r && r.ok) await onChanged();
+    } catch (e) {
+      setResult({ ok: false, error: 'Sealed Alpha could not reach its backend. Refresh and try again.' });
+    } finally {
+      setBusy(false);
+      setConfirmClear(false);
+    }
+  };
+  return (
+    <Stack space="space.100">
+      <Heading size="small">Try it in one click</Heading>
+      <Text>Creates three work items in a project you choose and loads the demo stories: A, the agent's winner (FAIL); B, the honest one (PASS); C, the goalpost move (VOID). Then open each one and choose Sealed Alpha from its Apps icon.</Text>
+      <Inline space="space.200" alignBlock="end">
+        <Stack space="space.050">
+          <Label labelFor="sa-project">Project key</Label>
+          <Textfield id="sa-project" placeholder="SAG" value={projectKey} onChange={(e) => setProjectKey(e.target.value)} />
+        </Stack>
+        <Button appearance="primary" isDisabled={busy || !projectKey.trim()} onClick={() => run('setupDemo', { projectKey })}>Set up demo</Button>
+        {!confirmClear && <Button isDisabled={busy} onClick={() => setConfirmClear(true)}>Clear demo records…</Button>}
+        {confirmClear && <Button appearance="warning" isDisabled={busy} onClick={() => run('clearDemo', {})}>Confirm: clear demo records</Button>}
+        {confirmClear && <Button appearance="subtle" isDisabled={busy} onClick={() => setConfirmClear(false)}>Cancel</Button>}
+      </Inline>
+      {confirmClear && <Text><Em>Removes the Sealed Alpha records of demo stories only (marked DEMO). Real ledgers are never touched. The work items themselves and their seal comments stay in Jira. Jira administrators only.</Em></Text>}
+      {busy && <Spinner label="Working" />}
+      {result && !result.ok && <SectionMessage appearance="error"><Text>{result.error}</Text></SectionMessage>}
+      {result && result.ok && result.created && (
+        <SectionMessage appearance="success" title="Demo ready">
+          <Text>Created {result.created.map((c) => `${c.key} (story ${c.story})`).join(', ')} as {result.issueType}. Open each, click the Apps icon under the title and choose Sealed Alpha.</Text>
+          <Inline space="space.150">{result.created.map((c) => <Link key={c.key} href={`/browse/${c.key}`}>{c.key}</Link>)}</Inline>
+        </SectionMessage>
+      )}
+      {result && result.ok && result.cleared && (
+        <SectionMessage appearance="success">
+          <Text>{result.cleared.length ? `Cleared ${result.cleared.length} demo record(s): ${result.cleared.map((c) => c.key || c.id).join(', ')}. Their work items now show an empty Sealed Alpha panel and can take a demo again.` : 'There were no demo records to clear.'}</Text>
+        </SectionMessage>
+      )}
+    </Stack>
+  );
+}
+
 const App = () => {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -135,6 +186,7 @@ const App = () => {
         <Button onClick={load}>Refresh</Button>
       </Inline>
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
+      <DemoTools onChanged={load} />
       <Tabs id="sa-tabs">
         <TabList>
           <Tab>Register</Tab>

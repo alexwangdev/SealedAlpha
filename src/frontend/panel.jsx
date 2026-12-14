@@ -404,8 +404,8 @@ const App = () => {
 
       <RecentTrials trials={view.trials} />
       <Stack space="space.050">
-        <Text><Em>Replace this issue's record with a demo story:</Em></Text>
-        <DemoButtons busy={busy} onLoad={(story) => call('loadDemo', { story })} />
+        {view.demo && <Text><Em>This is demo data. Swap in another demo story:</Em></Text>}
+        {view.demo && <DemoButtons busy={busy} onLoad={(story) => call('loadDemo', { story })} />}
       </Stack>
     </Stack>
   );

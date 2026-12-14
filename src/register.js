@@ -5,7 +5,8 @@
 import ResolverModule from '@forge/resolver';
 import { asUser, route } from '@forge/api';
 import { ValidationError } from './service.js';
-import { forgeService } from './forge-service.js';
+import { forgeService, publishSeal, isJiraAdmin } from './forge-service.js';
+import { createDemoSetup } from './demo-setup.js';
 import { thresholdExplorer } from './engine/dsr.js';
 import { policyLine } from './policy.js';
 
@@ -38,7 +39,53 @@ async function searchAsUser(ids) {
   return json.issues || [];
 }
 
+const jira = {
+  async issueTypes(projectKey) {
+    const res = await asUser().requestJira(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`issue types: ${res.status}`);
+    const json = await res.json();
+    return json.issueTypes || json.values || [];
+  },
+  async createIssue(projectKey, typeId, summary) {
+    const res = await asUser().requestJira(route`/rest/api/3/issue`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { project: { key: projectKey }, issuetype: { id: typeId }, summary } }),
+    });
+    if (!res.ok) {
+      console.error('Demo issue create failed', res.status, (await res.text()).slice(0, 300));
+      throw new Error(`create: ${res.status}`);
+    }
+    const json = await res.json();
+    return { id: String(json.id), key: json.key };
+  },
+};
+
+const demo = createDemoSetup({
+  service,
+  jira,
+  publishSeal: (issue, seal) => publishSeal(service, issue, seal, true),
+  isAdmin: isJiraAdmin,
+});
+
 const resolver = new Resolver();
+
+function writeHandler(fn) {
+  return async (req) => {
+    try {
+      return { ok: true, ...(await fn(req.context && req.context.accountId, req.payload || {})) };
+    } catch (e) {
+      if (e instanceof ValidationError) return { ok: false, error: e.message };
+      console.error('Sealed Alpha register write error', e);
+      return { ok: false, error: 'Sealed Alpha hit an unexpected error. Refresh the register to see what changed.' };
+    }
+  };
+}
+
+resolver.define('setupDemo', writeHandler((accountId, p) => demo.setup(accountId, p.projectKey)));
+resolver.define('clearDemo', writeHandler((accountId) => demo.clear(accountId)));
 
 resolver.define('getRegister', async () => {
   try {

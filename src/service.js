@@ -225,6 +225,7 @@ export function registerRow(issue, state, policy) {
     sealState: sealStateOf(state),
     overrideActive: overrideApplies(state),
     overrideCount: state.overrideLog.length,
+    demo: state.demo === true,
     audit,
   };
 }
@@ -251,17 +252,22 @@ function indexEntry(state, verdict, at) {
     confidence: verdict ? verdict.confidence : null,
     trialCount: state.trials.count,
     overridden: overrideApplies(state),
+    demo: state.demo === true,
     updatedAt: at,
   };
 }
 
 // ---------- service ----------
 
+function isEmptyRecord(state) {
+  return state.trials.count === 0 && !state.candidate && !state.seal && !state.override;
+}
+
 /**
  * onSaved(issueRef, state, verdict) runs after every save (the Forge layer writes the JQL issue
  * property there). It must never fail the save: errors are caught and logged.
  */
-export function createService({ store, now = () => new Date().toISOString(), onSaved = null }) {
+export function createService({ store, now = () => new Date().toISOString(), onSaved = null, onCleared = null }) {
   async function load(issue) {
     return (await store.get(issueStorageKey(issueRef(issue).id))) ?? emptyIssueState();
   }
@@ -301,6 +307,7 @@ export function createService({ store, now = () => new Date().toISOString(), onS
     const sealState = sealStateOf(state);
     return {
       empty: state.trials.count === 0 && !state.candidate,
+      demo: state.demo === true,
       author: state.author,
       viewerIsAuthor: !!viewerAccountId && viewerAccountId === state.author,
       trials: {
@@ -458,10 +465,44 @@ export function createService({ store, now = () => new Date().toISOString(), onS
       return saveAndView(issueId, state, by);
     },
 
-    /** Replace this issue's record with demo data. Returns { view, seal } (seal to publish, if any). */
+    /**
+     * Put a demo story on this issue. Only on an empty record or over another demo: a real ledger
+     * is append-only and is never replaced. Returns { view, seal } (seal to publish, if any).
+     */
     async loadDemo(issueId, viewer, buildDemo) {
+      const existing = await load(issueId);
+      if (!isEmptyRecord(existing) && existing.demo !== true) {
+        throw new ValidationError('This work item has a real ledger, and real trials are never replaced. Load demo stories on a new work item. Nothing was changed.');
+      }
       const state = buildDemo(now);
+      state.demo = true;
       return { view: await saveAndView(issueId, state, viewer), seal: state.seal };
+    },
+
+    /**
+     * Remove every demo record (and only demo records) from storage and the index. Real records
+     * are untouched. onCleared(ref) runs for each (the Forge layer removes the JQL property there).
+     */
+    async clearDemo() {
+      const index = (await store.get(INDEX_KEY)) ?? {};
+      const cleared = [];
+      for (const id of Object.keys(index)) {
+        const state = await store.get(issueStorageKey(id));
+        if (!state || state.demo !== true) continue;
+        await store.delete(issueStorageKey(id));
+        delete index[id];
+        cleared.push({ id, key: state.issueKey ?? null });
+      }
+      await store.set(INDEX_KEY, index);
+      for (const ref of cleared) {
+        if (!onCleared) break;
+        try {
+          await onCleared(ref);
+        } catch (e) {
+          console.error('Sealed Alpha: onCleared hook failed', e && e.message);
+        }
+      }
+      return { cleared };
     },
   };
 }

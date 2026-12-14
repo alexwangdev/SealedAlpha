@@ -2,13 +2,12 @@
 // identity and issue come from the Forge invocation context, never from the client payload.
 
 import ResolverModule from '@forge/resolver';
-import { asApp, route } from '@forge/api';
 
 // @forge/resolver is CommonJS with `exports.default = Resolver`. Under "type": "module" the default
 // import is the whole exports object, so take `.default` when present (works with either interop).
 const Resolver = ResolverModule.default ?? ResolverModule;
-import { ValidationError, issueRef } from './service.js';
-import { forgeService } from './forge-service.js';
+import { ValidationError } from './service.js';
+import { forgeService, publishSeal } from './forge-service.js';
 import { STORIES } from './demo.js';
 import { parseTrialBatch } from './batch.js';
 import { buildReceipt } from './receipt.js';
@@ -37,54 +36,6 @@ function handle(fn) {
   };
 }
 
-function sealCommentBody(seal, demo) {
-  return {
-    body: {
-      type: 'doc',
-      version: 1,
-      content: [
-        {
-          type: 'paragraph',
-          content: [
-            { type: 'text', text: `${demo ? '[Demo] ' : ''}Sealed Alpha seal (SHA-256): ` },
-            { type: 'text', text: seal.hash, marks: [{ type: 'code' }] },
-          ],
-        },
-        {
-          type: 'paragraph',
-          content: [{
-            type: 'text',
-            text: `Trials logged at seal: ${seal.trialCountAtSeal}. Sealed fields: name, hypothesis, parameters, success bar, holdout window, max loss, kill-switch owner. This comment's timestamp dates the seal.`,
-          }],
-        },
-      ],
-    },
-  };
-}
-
-/** Post the seal hash as a Jira comment; record the result. Never throws. */
-async function publishSeal(issueId, seal, demo) {
-  try {
-    const res = await asApp().requestJira(route`/rest/api/3/issue/${issueRef(issueId).id}/comment`, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify(sealCommentBody(seal, demo)),
-    });
-    if (!res.ok) {
-      console.error('Seal comment failed', res.status);
-      await service.recordSealComment(issueId, seal.hash, { ok: false, status: res.status });
-      return false;
-    }
-    const json = await res.json();
-    await service.recordSealComment(issueId, seal.hash, { ok: true, id: json.id, created: json.created });
-    return true;
-  } catch (e) {
-    console.error('Seal comment error', e);
-    await service.recordSealComment(issueId, seal.hash, { ok: false });
-    return false;
-  }
-}
-
 const resolver = new Resolver();
 
 resolver.define('getView', handle(async (req, c) => ({ view: await service.getView(c.issueId, c.accountId) })));
@@ -106,7 +57,7 @@ resolver.define('saveCandidate', handle(async (req, c, p) => ({ view: await serv
 
 resolver.define('seal', handle(async (req, c) => {
   const { seal } = await service.seal(c.issueId, c.accountId);
-  const posted = await publishSeal(c.issueId, seal, false);
+  const posted = await publishSeal(service, c.issueId, seal, false);
   return {
     view: await service.getView(c.issueId, c.accountId),
     notice: posted
@@ -123,7 +74,7 @@ resolver.define('loadDemo', handle(async (req, c, p) => {
   const build = STORIES[p.story];
   if (!build) throw new ValidationError('Unknown demo story.');
   const { seal } = await service.loadDemo(c.issueId, c.accountId, build);
-  if (seal) await publishSeal(c.issueId, seal, true);
+  if (seal) await publishSeal(service, c.issueId, seal, true);
   return { view: await service.getView(c.issueId, c.accountId), notice: `Demo story ${p.story} loaded.` };
 }));
 
