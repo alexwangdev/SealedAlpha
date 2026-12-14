@@ -43,7 +43,7 @@ There are good open-source tools for backtest overfitting already. Sealed Alpha 
 | Changing the goalposts | Not detected | Not detected | Any sealed field changes: VOID, with the changed fields listed |
 | Who can say "ship it" | Whoever runs the script | Whoever runs the script | The workflow gate. Only PASS, or an independent approver's override that stays red |
 | Where people see it | A notebook or report | A local dashboard | The Jira work item, the register page and JQL |
-| Methods | DSR, often PBO and other haircuts | Varies | DSR, required Sharpe, tries budget, minimum track record. No PBO: it needs every trial's daily returns (see limitations) |
+| Methods | DSR, often PBO and other haircuts | Varies | DSR, plus a Harvey–Liu haircut as a second method, required Sharpe, tries budget, minimum track record. No PBO: it needs every trial's daily returns (see limitations) |
 
 **DSR calculators trust the number of tries you give them. Sealed Alpha counts the tries itself, and enforces the result where the approval happens.**
 
@@ -95,7 +95,9 @@ Every verdict also runs the test backwards, using the same DSR function:
 - **Tries budget:** the most tries after which this Sharpe would still pass. Story A would pass only as the only try; story B passes up to 3.
 - **Minimum track record:** the days of history this Sharpe needs to reach the bar against the luck threshold (Bailey & López de Prado, 2012): `T* = 1 + (1 - skew·sr + ((kurt-1)/4)·sr²) · (Φ⁻¹(bar) / (sr - sr0))²`. Below the luck threshold no length is enough, and the panel says so.
 
-These appear on the panel, in the register (Sharpe needed, Max tries), in the receipt and in the agent's summary. They never change the verdict.
+- **Second method, Harvey–Liu haircut** (Harvey & Liu, 2015): the best try's p-value, `p = 2·(1 − Φ(SR·√years))`, is adjusted for N tries (Holm, which equals Bonferroni for the smallest p-value, so the other trials aren't needed) and turned back into a Sharpe. Story A keeps nothing of 1.85 after 200 tries; story B keeps about 1.71 of 1.90 (a 10% haircut). Two independent methods agreeing is harder to argue with than one.
+
+These appear on the panel, in the register (Sharpe needed, Max tries), in the receipt and in the agent's summary. They never change the verdict: DSR decides.
 
 ### Test vectors (skew 0, kurtosis 3, sd 1.0)
 
@@ -134,8 +136,8 @@ These appear on the panel, in the register (Sharpe needed, Max tries), in the re
 See **[docs/JUDGE-WALKTHROUGH.md](docs/JUDGE-WALKTHROUGH.md)** for a 5-minute click-by-click walkthrough. In short:
 
 1. Install from the sharing link on a Jira Cloud site.
-2. Open any work item, click the **Apps** icon under the title, and choose **Sealed Alpha**.
-3. Click **Load demo A**, **B** or **C**.
+2. Open the sidebar's **Apps → Sealed Alpha**, enter a project key and click **Set up demo**. It creates three work items with stories A, B and C. **Clear demo records** removes them again (admins only); real records are never touched.
+3. Open each work item, click the **Apps** icon under the title, and choose **Sealed Alpha**.
 4. To see the gate, add the **Sealed Alpha gate** validator to the Done transition of a **company-managed** project's workflow.
 5. Open the sidebar's **Apps → Sealed Alpha** for the register, or search with JQL:
 
@@ -147,7 +149,7 @@ See **[docs/JUDGE-WALKTHROUGH.md](docs/JUDGE-WALKTHROUGH.md)** for a 5-minute cl
 
 ```
 npm install
-npm test            # 203 tests: engine, pass diagnostics, holdout windows, agent-sweep example, service, gate, actions, register, import, receipt, JQL property, policy
+npm test            # 216 tests: engine, pass diagnostics, demo setup, holdout windows, agent-sweep example, service, gate, actions, register, import, receipt, JQL property, policy
 forge lint
 forge deploy -e development
 forge install --site <your-site>.atlassian.net --product jira -e development

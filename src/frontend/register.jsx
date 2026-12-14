@@ -27,7 +27,7 @@ function Register({ data }) {
     key: r.issueId,
     cells: [
       { key: 'k', content: r.issueKey ? <Link href={`/browse/${r.issueKey}`}>{r.issueKey}</Link> : r.issueId },
-      { key: 'n', content: r.demo ? <Inline space="space.050" alignBlock="center"><Lozenge>DEMO</Lozenge><Text>{r.name ?? '—'}</Text></Inline> : (r.name ?? '—') },
+      { key: 'n', content: r.demo ? <Stack space="space.025"><Text>{r.name ?? '—'}</Text><Inline><Lozenge>DEMO</Lozenge></Inline></Stack> : (r.name ?? '—') },
       { key: 't', content: String(r.tries) },
       { key: 'r', content: fx(r.rawSharpeAnn) },
       { key: 'h', content: r.verdict === 'VOID' ? '—' : fx(r.threshold) },

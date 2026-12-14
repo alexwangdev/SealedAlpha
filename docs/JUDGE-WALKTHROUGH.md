@@ -7,19 +7,19 @@ You need a Jira Cloud site where you're an admin. A free site works.
 1. Open the installation link from the Devpost submission: `INSTALL_LINK_HERE`.
 2. Click **Get app**, choose your site, and click **Install**. The app asks for three permissions: app storage, reading Jira work, and writing Jira work (used only to post seal-hash comments).
 
-## 2. Open the panel (30 seconds)
+## 2. Set up the demo and open the panel (1 minute)
 
-1. Open any work item in any project.
-2. Under the title, click the **Apps** icon (the second icon in the row of buttons) and choose **Sealed Alpha**.
-3. You'll see: **"No trials logged. How many tries did it take?"**
+1. In the left sidebar, open **Apps → Sealed Alpha**. Under **Try it in one click**, enter a project key (for example `SAG`) and click **Set up demo**. Three work items are created: demo A, B and C.
+2. Open one of them. Under the title, click the **Apps** icon (the second icon in the row of buttons) and choose **Sealed Alpha**.
+3. You'll see its story right away. On a work item without a record you'd see **"No trials logged. How many tries did it take?"** instead.
 
-New work items don't show the panel until you add it this way once.
+New work items don't show the panel until you add it this way once. To start over, click **Clear demo records…** on the register (Jira admins): it removes demo records only, never real ones.
 
 ## 3. The three stories (2 minutes)
 
-Use a separate work item for each story. Demo data only overwrites the work item you load it on.
+**Set up demo** already loaded these. You can also load them by hand on an empty work item; demo stories never replace a real ledger.
 
-| Click | What you should see |
+| Story | What you should see |
 |---|---|
 | **Load demo A: agent's winner** | **200 tries.** Raw Sharpe 1.85 against a luck threshold of 2.77. "Confidence it beats luck: 18% (needs ≥ 95%)". Red **FAIL**. "NOT SEALED". |
 | **Load demo B: honest one** | **3 tries**, sealed before the holdout. Raw 1.90 against a threshold of 0.85, holdout 1.35. **96%**, green **PASS**. A "[Demo] Sealed Alpha seal" comment with the SHA-256 hash appears on the work item. |
@@ -28,6 +28,8 @@ Use a separate work item for each story. Demo data only overwrites the work item
 Same idea, different trial counts: the bar moves with N, not with how good the result looks.
 
 Under the confidence line, each panel says what it would take to pass. Story A: "Sharpe needed to pass after 200 tries: 4.45 (you have 1.85)", "This result would pass only if tries ≤ 1", and no track record is long enough below the luck threshold. Story B needs 1.81, passes up to 3 tries and already has a long enough record.
+
+The last line is a second, independent method (Harvey–Liu). Story A: "after 200 tries, nothing of the 1.85 Sharpe survives the multiple-testing adjustment." Story B: "1.90 is worth about 1.71 (a 10% haircut)."
 
 ## 4. Register, receipt, JQL and bulk import (2 minutes)
 
