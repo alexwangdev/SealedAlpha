@@ -25,7 +25,7 @@ const App = () => {
 
   const accept = (r) => {
     setData(r);
-    setForm({ confidencePct: String(Math.round(r.policy.confidenceBar * 1000) / 10), minTrades: String(r.policy.minTrades), minObservations: String(r.policy.minObservations) });
+    setForm({ confidencePct: String(Math.round(r.policy.confidenceBar * 1000) / 10), minTrades: String(r.policy.minTrades), minObservations: String(r.policy.minObservations), quorumThreshold: String(r.policy.quorumThreshold) });
   };
 
   useEffect(() => {
@@ -52,7 +52,7 @@ const App = () => {
   if (!data && !error) return <Spinner label="Loading policy" />;
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
 
-  const historyHead = { cells: ['When', 'By', 'Confidence', 'Min trades', 'Min observations', 'Was'].map((c) => ({ key: c, content: c })) };
+  const historyHead = { cells: ['When', 'By', 'Confidence', 'Min trades', 'Min observations', 'Second approver above', 'Was'].map((c) => ({ key: c, content: c })) };
   const historyRows = data ? data.history.map((h, i) => ({
     key: String(i),
     cells: [
@@ -61,7 +61,8 @@ const App = () => {
       { key: 'c', content: pctText(h.confidenceBar) },
       { key: 't', content: String(h.minTrades) },
       { key: 'o', content: String(h.minObservations) },
-      { key: 'p', content: `${pctText(h.previous.confidenceBar)} · ${h.previous.minTrades} · ${h.previous.minObservations}` },
+      { key: 'q', content: h.quorumThreshold === undefined ? 'None' : `${h.quorumThreshold} tries` },
+      { key: 'p', content: `${pctText(h.previous.confidenceBar)} · ${h.previous.minTrades} · ${h.previous.minObservations}${h.previous.quorumThreshold === undefined ? '' : ` · ${h.previous.quorumThreshold}`}` },
     ],
   })) : [];
 
@@ -78,7 +79,7 @@ const App = () => {
           </SectionMessage>
           <Stack space="space.100">
             <Heading size="small">Presets</Heading>
-            <Text>One click sets and saves the policy. A sealed candidate and a holdout result are always required for a PASS.</Text>
+            <Text>One click sets and saves the policy. A sealed candidate and a holdout result are always required for a PASS. Presets leave the second-approver threshold as it is.</Text>
             {data.presets.map((p) => (
               <Inline key={p.id} space="space.150" alignBlock="center">
                 <Button isDisabled={busy} onClick={() => submit('applyPreset', { preset: p.id })}>{p.label}</Button>
@@ -92,10 +93,11 @@ const App = () => {
                 <Field id="sa-bar" label="Confidence bar (%)" value={form.confidencePct} onChange={set('confidencePct')} help="50–99.9. Default 95." />
                 <Field id="sa-trades" label="Minimum trades" value={form.minTrades} onChange={set('minTrades')} help="Default 30." />
                 <Field id="sa-obs" label="Minimum observations (days)" value={form.minObservations} onChange={set('minObservations')} help="Default 60." />
+                <Field id="sa-quorum" label="Second approver above (tries)" value={form.quorumThreshold} onChange={set('quorumThreshold')} help="Overriding a FAIL with more tries needs two approvers. Default 500." />
               </Inline>
               <Inline space="space.100">
                 <Button appearance="primary" isDisabled={busy} onClick={() => save(form)}>Save policy</Button>
-                <Button isDisabled={busy || data.isDefault} onClick={() => save({ confidencePct: String(data.defaults.confidenceBar * 100), minTrades: String(data.defaults.minTrades), minObservations: String(data.defaults.minObservations) })}>Restore defaults</Button>
+                <Button isDisabled={busy || data.isDefault} onClick={() => save({ confidencePct: String(data.defaults.confidenceBar * 100), minTrades: String(data.defaults.minTrades), minObservations: String(data.defaults.minObservations), quorumThreshold: String(data.defaults.quorumThreshold) })}>Restore defaults</Button>
               </Inline>
             </Stack>
           )}

@@ -2,7 +2,7 @@
 // buildCertificate returns plain data (the panel renders it); certificateHtml turns that data into
 // a standalone HTML document with no scripts and no external assets. Both are pure.
 
-import { computeVerdict, sealStateOf, sealedChanges, overrideApplies, auditChains } from './service.js';
+import { computeVerdict, sealStateOf, sealedChanges, overrideStatus, overrideEntryStatus, auditChains } from './service.js';
 import { DEFAULT_POLICY, policyLine } from './policy.js';
 import { who, SEAL_TEXT } from './receipt.js';
 import { APP_VERSION, ENGINE_ID } from './version.js';
@@ -17,7 +17,7 @@ export function buildCertificate({ issueKey, state, policy = DEFAULT_POLICY, gen
   const v = computeVerdict(state, policy);
   const sealState = sealStateOf(state);
   const audit = auditChains(state);
-  const active = overrideApplies(state);
+  const override = overrideStatus(state, policy);
   const voided = !!v && v.verdict === 'VOID';
   const barPct = `${Math.round(policy.confidenceBar * 1000) / 10}%`;
 
@@ -55,10 +55,12 @@ export function buildCertificate({ issueKey, state, policy = DEFAULT_POLICY, gen
     demo: state.demo === true,
     verdict: v ? v.verdict : 'NO VERDICT',
     reason: v ? v.reasons[0] : 'No candidate recorded, so there is no verdict yet.',
-    overridden: active,
+    overridden: override.met,
+    overrideSummary: override.line ? `${override.line}. The gate stays closed until then.`
+      : override.met ? `Approvers: ${override.approvals.map((o) => who(o.by)).join(' and ')} (${override.required} needed).` : null,
     rows,
-    overrides: state.overrideLog.map((o, i) => ({
-      status: active && i === state.overrideLog.length - 1 ? 'ACTIVE' : 'STALE',
+    overrides: state.overrideLog.map((o) => ({
+      status: overrideEntryStatus(override, o),
       verdict: o.verdict,
       by: who(o.by),
       at: o.at,
@@ -113,7 +115,7 @@ footer { margin-top: 20px; color: #4d5661; }
 ${cert.rows.map((r) => `<tr><th scope="row">${e(r.label)}</th><td>${cell(r)}</td></tr>`).join('\n')}
 </table>
 <h2>Overrides</h2>
-${overrides}
+${cert.overrideSummary ? `<p>${e(cert.overrideSummary)}</p>\n` : ''}${overrides}
 <footer><p>Generated ${e(cert.generatedAt)} by ${e(cert.generatedBy)}</p><p>${e(cert.footer)}</p></footer>
 </body>
 </html>

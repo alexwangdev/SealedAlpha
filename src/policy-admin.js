@@ -43,11 +43,11 @@ export function createPolicyAdmin({ store, service, isAdmin, now = () => new Dat
       return api.setPolicy(accountId, POLICY_PRESETS[id].values);
     },
 
-    /** input: { confidencePct, minTrades, minObservations } */
+    /** input: { confidencePct, minTrades, minObservations, quorumThreshold? } */
     setPolicy: async (accountId, input) => {
       await requireAdmin(accountId);
-      const thresholds = parsePolicyInput(input);
       const stored = await store.get(POLICY_KEY);
+      const thresholds = parsePolicyInput(input, normalizePolicy(stored));
       await store.set(POLICY_KEY, nextPolicyRecord(stored, thresholds, accountId, now()));
       // Verdicts are computed live everywhere; this only refreshes cached index entries and the
       // JQL property so searches match the new policy. Ledgers, seals and overrides are untouched.

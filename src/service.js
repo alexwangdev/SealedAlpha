@@ -164,15 +164,42 @@ export function computeVerdict(state, policy = DEFAULT_POLICY) {
 }
 
 /**
- * An override applies only to the exact record it was granted on: same seal hash and same
- * trial count. Any later change (new trial, reseal, parameter edit) makes it stale.
+ * Where the override stands under the current policy.
+ *
+ * An approval applies only to the exact record it was granted on: same seal hash and same trial
+ * count. Any later change (new trial, reseal) makes it stale. One approval is enough, except for a
+ * FAIL that took more tries than policy.quorumThreshold: that needs two different approvers. The
+ * author never counts, and neither does a second approval by the same person.
+ *
+ * Returns { required, approvals, met, line }. approvals holds the current log entries, one per
+ * approver; line is the text for an override that still needs someone, or null.
  */
-export function overrideApplies(state) {
-  const o = state.override;
-  if (!o) return false;
-  const currentSeal = state.seal ? state.seal.hash : null;
-  return o.sealHashAtOverride === currentSeal && o.trialCountAtOverride === state.trials.count;
+export function overrideStatus(state, policy = DEFAULT_POLICY) {
+  const pol = normalizePolicy(policy);
+  const verdict = computeVerdict(state, pol);
+  const required = verdict && verdict.verdict === 'FAIL' && state.trials.count > pol.quorumThreshold ? 2 : 1;
+  const sealHashNow = state.seal ? state.seal.hash : null;
+  const current = (o) => o.sealHashAtOverride === sealHashNow && o.trialCountAtOverride === state.trials.count;
+  const byApprover = new Map();
+  if (state.override && current(state.override)) {
+    for (const o of state.overrideLog) if (current(o) && o.by !== state.author) byApprover.set(o.by, o);
+  }
+  const approvals = [...byApprover.values()];
+  const met = approvals.length >= required;
+  const line = !met && approvals.length
+    ? `Override ${approvals.length}/${required} — needs one more independent approver`
+    : null;
+  return { required, approvals, met, line };
 }
+
+/** 'ACTIVE' (counts, gate open) | 'PENDING' (counts, needs one more) | 'STALE' (no longer counts). */
+export function overrideEntryStatus(status, entry) {
+  if (!status.approvals.some((o) => o.hash === entry.hash)) return 'STALE';
+  return status.met ? 'ACTIVE' : 'PENDING';
+}
+
+/** Whether a complete override is in force: enough approvers, on this exact record. */
+export const overrideApplies = (state, policy = DEFAULT_POLICY) => overrideStatus(state, policy).met;
 
 /** Workflow gate decision (used by the validator in step 3). Fails closed. */
 export function gateDecision(state, policy = DEFAULT_POLICY) {
@@ -180,8 +207,10 @@ export function gateDecision(state, policy = DEFAULT_POLICY) {
   const v = computeVerdict(state, policy);
   if (!v) return { allowed: false, message: 'Sealed Alpha: no candidate recorded. Log trials and a candidate before going live.' };
   if (v.verdict === 'PASS') return { allowed: true, verdict: v.verdict };
-  if (overrideApplies(state)) return { allowed: true, verdict: v.verdict, overridden: true };
-  return { allowed: false, verdict: v.verdict, message: `Sealed Alpha verdict is ${v.verdict}: ${v.reasons[0]}` };
+  const o = overrideStatus(state, policy);
+  if (o.met) return { allowed: true, verdict: v.verdict, overridden: true };
+  const quorum = o.line ? ` ${o.line}.` : o.required > 1 ? ' After this many tries, an override needs 2 independent approvers.' : '';
+  return { allowed: false, verdict: v.verdict, message: `Sealed Alpha verdict is ${v.verdict}: ${v.reasons[0]}${quorum}` };
 }
 
 /**
@@ -214,6 +243,7 @@ export function auditChains(state) {
 export function registerRow(issue, state, policy) {
   const verdict = computeVerdict(state, policy);
   const audit = auditChains(state);
+  const override = overrideStatus(state, policy);
   return {
     issueId: issue.id,
     issueKey: issue.key,
@@ -227,7 +257,8 @@ export function registerRow(issue, state, policy) {
     maxTriesUnlimited: Boolean(verdict && verdict.diagnostics && verdict.diagnostics.maxTriesUnlimited),
     verdict: verdict ? verdict.verdict : null,
     sealState: sealStateOf(state),
-    overrideActive: overrideApplies(state),
+    overrideActive: override.met,
+    overridePending: override.line ? `${override.approvals.length}/${override.required}` : null,
     overrideCount: state.overrideLog.length,
     demo: state.demo === true,
     audit,
@@ -248,14 +279,14 @@ export function sortRegister(rows) {
     String(a.issueKey ?? a.issueId).localeCompare(String(b.issueKey ?? b.issueId), 'en', { numeric: true }));
 }
 
-function indexEntry(state, verdict, at) {
+function indexEntry(state, verdict, at, policy) {
   return {
     issueKey: state.issueKey ?? null,
     name: state.candidate ? state.candidate.name : null,
     verdict: verdict ? verdict.verdict : null,
     confidence: verdict ? verdict.confidence : null,
     trialCount: state.trials.count,
-    overridden: overrideApplies(state),
+    overridden: overrideApplies(state, policy),
     demo: state.demo === true,
     updatedAt: at,
   };
@@ -284,11 +315,12 @@ export function createService({ store, now = () => new Date().toISOString(), onS
     const ref = issueRef(issue);
     const at = now();
     if (ref.key) state.issueKey = ref.key;
-    const verdict = computeVerdict(state, pol ?? await policy());
+    const effective = pol ?? await policy();
+    const verdict = computeVerdict(state, effective);
     state.verdictCache = verdict ? { verdict: verdict.verdict, confidence: verdict.confidence, at } : null;
     await store.set(issueStorageKey(ref.id), state);
     const index = (await store.get(INDEX_KEY)) ?? {};
-    index[ref.id] = indexEntry(state, verdict, at);
+    index[ref.id] = indexEntry(state, verdict, at, effective);
     await store.set(INDEX_KEY, index);
     if (onSaved) {
       try {
@@ -318,6 +350,7 @@ export function createService({ store, now = () => new Date().toISOString(), onS
   function view(state, viewerAccountId, pol = DEFAULT_POLICY) {
     const verdict = computeVerdict(state, pol);
     const sealState = sealStateOf(state);
+    const override = overrideStatus(state, pol);
     return {
       empty: state.trials.count === 0 && !state.candidate,
       demo: state.demo === true,
@@ -337,11 +370,14 @@ export function createService({ store, now = () => new Date().toISOString(), onS
       holdout: state.holdout ?? null,
       verdict,
       override: state.override,
-      overrideActive: overrideApplies(state),
-      overrideLog: state.overrideLog,
+      overrideActive: override.met,
+      overrideRequired: override.required,
+      overrideLine: override.line,
+      overrideLog: state.overrideLog.map((o) => ({ ...o, status: overrideEntryStatus(override, o) })),
       policy: pol,
       canOverride: !!verdict && verdict.verdict !== 'PASS' && !!viewerAccountId &&
-        viewerAccountId !== state.author && !overrideApplies(state),
+        viewerAccountId !== state.author && !override.met &&
+        !override.approvals.some((o) => o.by === viewerAccountId),
     };
   }
 
@@ -471,11 +507,16 @@ export function createService({ store, now = () => new Date().toISOString(), onS
     async recordOverride(issueId, by, input) {
       const reason = str(input.reason, 'Override reason', { maxLength: 1000 });
       const state = await load(issueId);
-      const verdict = computeVerdict(state, await policy());
+      const pol = await policy();
+      const verdict = computeVerdict(state, pol);
       if (!verdict) throw new ValidationError('Nothing to override: no candidate recorded.');
       if (verdict.verdict === 'PASS') throw new ValidationError('The verdict is PASS; no override is needed.');
       const check = validateOverride({ author: state.author, approver: by, reason });
       if (!check.ok) throw new ValidationError(`Override refused: ${check.error}.`);
+      const status = overrideStatus(state, pol);
+      if (status.required > 1 && status.approvals.some((o) => o.by === by)) {
+        throw new ValidationError('Override refused: you already approved this record. It needs a different independent approver.');
+      }
       const at = now();
       const body = {
         by, reason, at, verdict: verdict.verdict,

@@ -2,7 +2,7 @@
 // Pure: built from the stored record with the same functions as the panel, so the numbers match.
 
 import {
-  computeVerdict, sealStateOf, sealedChanges, overrideApplies, auditChains,
+  computeVerdict, sealStateOf, sealedChanges, overrideStatus, overrideEntryStatus, auditChains,
 } from './service.js';
 import { trialSharpeSd } from './engine/ledger.js';
 import { DEFAULT_POLICY, policyLine } from './policy.js';
@@ -96,10 +96,11 @@ export function buildReceipt({ issueKey, state, policy = DEFAULT_POLICY, generat
   if (!state.overrideLog.length) {
     L.push('None.');
   } else {
-    const active = overrideApplies(state);
-    state.overrideLog.forEach((o, i) => {
-      const isActive = active && i === state.overrideLog.length - 1;
-      L.push(`- **${isActive ? 'ACTIVE' : 'STALE'}** — verdict was ${o.verdict}; approved by ${who(o.by)} on ${o.at}. Reason: ${inline(o.reason)}. Hash \`${o.hash}\``);
+    const status = overrideStatus(state, policy);
+    if (status.line) L.push(`**${status.line}.** The gate stays closed until then.`, '');
+    else if (status.met) L.push(`Approvers: ${status.approvals.map((o) => who(o.by)).join(' and ')} (${status.required} needed).`, '');
+    state.overrideLog.forEach((o) => {
+      L.push(`- **${overrideEntryStatus(status, o)}** — verdict was ${o.verdict}; approved by ${who(o.by)} on ${o.at}. Reason: ${inline(o.reason)}. Hash \`${o.hash}\``);
     });
   }
   L.push('');

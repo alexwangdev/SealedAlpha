@@ -18,7 +18,7 @@ const SEAL_LABEL = {
 };
 
 const barText = (bar) => `${Math.round(bar * 1000) / 10}%`;
-const policyText = (p) => (p ? `Policy: confidence ≥ ${barText(p.confidenceBar)} · trades ≥ ${p.minTrades} · observations ≥ ${p.minObservations}` : null);
+const policyText = (p) => (p ? `Policy: confidence ≥ ${barText(p.confidenceBar)} · trades ≥ ${p.minTrades} · observations ≥ ${p.minObservations} · 2 approvers to override a FAIL above ${p.quorumThreshold} tries` : null);
 
 const pct = (x) => (x === null || x === undefined ? '—' : `${Math.round(x * 100)}%`);
 const fx = (x, d = 2) => (x === null || x === undefined ? '—' : Number(x).toFixed(d));
@@ -139,12 +139,13 @@ function HoldoutForm({ onSubmit, busy }) {
   );
 }
 
-function OverrideForm({ onSubmit, busy }) {
+function OverrideForm({ onSubmit, busy, required }) {
   const [v, bind] = useFormState({ reason: '' });
   return (
     <Stack space="space.100">
       <SectionMessage appearance="error" title="Override the gate">
         <Text>An override is recorded permanently, hash-chained, and shown in red on this issue forever. It does not change the verdict. You cannot override a strategy you authored.</Text>
+        {required > 1 && <Text>After this many tries, a FAIL needs two different approvers. The gate stays closed until both have recorded an override.</Text>}
       </SectionMessage>
       <Field label="Reason (required)" multiline {...bind('reason')} />
       <Button appearance="danger" isDisabled={busy} onClick={() => onSubmit(v)}>Record override</Button>
@@ -210,10 +211,14 @@ function Overrides({ view }) {
   if (!view.overrideLog || view.overrideLog.length === 0) return null;
   return (
     <Stack space="space.100">
-      {view.overrideLog.map((o, i) => {
-        const active = view.overrideActive && i === view.overrideLog.length - 1;
+      {view.overrideLog.map((o) => {
+        const title = {
+          ACTIVE: `OVERRIDDEN — gate opened by ${view.overrideRequired > 1 ? 'two independent approvers' : 'an independent approver'}`,
+          PENDING: view.overrideLine,
+          STALE: 'OVERRIDE (stale: record changed since)',
+        }[o.status];
         return (
-          <SectionMessage key={o.hash} appearance="error" title={active ? 'OVERRIDDEN — gate opened by an independent approver' : 'OVERRIDE (stale: record changed since)'}>
+          <SectionMessage key={o.hash} appearance="error" title={title}>
             <Inline space="space.050" alignBlock="center">
               <Text>Verdict was {o.verdict}. Approved by</Text>
               <Person id={o.by} />
@@ -333,6 +338,7 @@ function Certificate({ onClose }) {
               }))} />
               <Heading size="small">Overrides</Heading>
               {!c.overrides.length && <Text>None.</Text>}
+              {c.overrideSummary && <Text>{c.overrideSummary}</Text>}
               {c.overrides.map((o) => (
                 <SectionMessage key={o.hash} appearance="error" title={o.status}>
                   <Text>Verdict was {o.verdict}, approved by {o.by} on {o.at}.</Text>
@@ -404,7 +410,7 @@ const App = () => {
       {form === 'import' && <ImportForm busy={busy} onSubmit={(v) => call('importTrials', v, closeForm)} />}
       {form === 'candidate' && <CandidateForm busy={busy} initial={view && view.candidate} onSubmit={(v) => call('saveCandidate', v, closeForm)} />}
       {form === 'holdout' && <HoldoutForm busy={busy} onSubmit={(v) => call('enterHoldout', v, closeForm)} />}
-      {form === 'override' && <OverrideForm busy={busy} onSubmit={(v) => call('recordOverride', v, closeForm)} />}
+      {form === 'override' && <OverrideForm busy={busy} required={view.overrideRequired} onSubmit={(v) => call('recordOverride', v, closeForm)} />}
       {form === 'receipt' && <Receipt onClose={closeForm} />}
       <ModalTransition>{form === 'certificate' && <Certificate onClose={closeForm} />}</ModalTransition>
     </>

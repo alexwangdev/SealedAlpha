@@ -36,7 +36,7 @@ function Register({ data }) {
       { key: 'c', content: pct(r.confidence) },
       { key: 'v', content: r.verdict ? <Lozenge appearance={VERDICT_APPEARANCE[r.verdict]} isBold>{r.verdict}</Lozenge> : <Lozenge>NO CANDIDATE</Lozenge> },
       { key: 's', content: SEAL_LABEL[r.sealState] },
-      { key: 'o', content: r.overrideActive ? <Lozenge appearance="removed" isBold>OVERRIDDEN</Lozenge> : (r.overrideCount ? 'stale' : '—') },
+      { key: 'o', content: r.overrideActive ? <Lozenge appearance="removed" isBold>OVERRIDDEN</Lozenge> : r.overridePending ? `${r.overridePending} approvers` : (r.overrideCount ? 'stale' : '—') },
     ],
   }));
   return (

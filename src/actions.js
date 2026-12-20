@@ -6,7 +6,7 @@
 // first checks, as that user, that they can see the issue (and edit it, for log-trial).
 // Anything that cannot be checked is refused.
 
-import { ValidationError, computeVerdict, gateDecision, overrideApplies, sealStateOf } from './service.js';
+import { ValidationError, computeVerdict, gateDecision, overrideStatus, sealStateOf } from './service.js';
 import { trialSharpeSd } from './engine/ledger.js';
 import { parseTrialBatch } from './batch.js';
 import { DEFAULT_POLICY, policyLine } from './policy.js';
@@ -57,6 +57,7 @@ export function summarize(issueKey, state, policy = DEFAULT_POLICY) {
   const verdict = computeVerdict(state, policy);
   const sealState = sealStateOf(state);
   const tries = state.trials.count;
+  const override = overrideStatus(state, policy);
   const base = {
     issueKey,
     howManyTries: tries,
@@ -67,12 +68,16 @@ export function summarize(issueKey, state, policy = DEFAULT_POLICY) {
     holdoutSharpe: state.holdout ? r2(state.holdout.sharpeAnn) : null,
     override: state.override
       ? {
-        active: overrideApplies(state),
+        active: override.met,
+        approvers: override.approvals.length,
+        approversNeeded: override.required,
         reason: state.override.reason,
         at: state.override.at,
-        note: overrideApplies(state)
-          ? 'An independent approver overrode the gate. The verdict itself is unchanged.'
-          : 'An earlier override no longer applies: the record changed after it was granted.',
+        note: override.met
+          ? `${override.approvals.length > 1 ? `${override.approvals.length} independent approvers` : 'An independent approver'} overrode the gate. The verdict itself is unchanged.`
+          : override.line
+            ? `${override.line}. The gate stays closed until then.`
+            : 'An earlier override no longer applies: the record changed after it was granted.',
       }
       : null,
     ledgerHead: state.trials.chainHead,
@@ -192,7 +197,7 @@ export function createActions(deps) {
       const summary = empty(state) ? { howManyTries: 0 } : summarize(key, state, pol);
       const message = gate.allowed
         ? (gate.overridden
-          ? `Ready only by override: the verdict is ${gate.verdict}, but an independent approver recorded an override.`
+          ? `Ready only by override: the verdict is ${gate.verdict}, but ${summary.override.approvers > 1 ? `${summary.override.approvers} independent approvers` : 'an independent approver'} recorded an override.`
           : 'Ready: the verdict is PASS. The workflow gate will allow the move to Done.')
         : (empty(state) ? `Not ready: no strategy record on ${key}. Log every trial and a candidate first.` : `Not ready. ${gate.message}`);
       const receipt = empty(state) ? { recorded: false, commented: false } : await recordCheck({ id: issueId, key }, {

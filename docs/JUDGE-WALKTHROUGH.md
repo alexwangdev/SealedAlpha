@@ -53,7 +53,7 @@ The gate needs a **company-managed** project. Team-managed projects don't offer 
    - **C:** blocked with "Sealed Alpha verdict is VOID: Seal hash does not match the current parameters…"
 5. On A, click **Override…**, type a reason and click **Record override**. A red **OVERRIDDEN** banner appears; the verdict stays FAIL. Now A moves to Done.
 
-The demo author is fictional, so you count as an independent approver. In real use the author can't override their own strategy, and the override is permanent.
+The demo author is fictional, so you count as an independent approver. In real use the author can't override their own strategy, and the override is permanent. A FAIL after more than 500 tries needs two different approvers. To see that with one account, set **Second approver above (tries)** to 100 on the policy page first: the panel then shows "Override 1/2" and the gate stays closed.
 
 ## 6. Policy (optional, Jira admins)
 
