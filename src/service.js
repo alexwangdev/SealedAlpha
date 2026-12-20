@@ -168,7 +168,8 @@ export function computeVerdict(state, policy = DEFAULT_POLICY) {
  *
  * An approval applies only to the exact record it was granted on: same seal hash and same trial
  * count. Any later change (new trial, reseal) makes it stale. One approval is enough, except for a
- * FAIL that took more tries than policy.quorumThreshold: that needs two different approvers. The
+ * record with more tries than policy.quorumThreshold: that needs two different approvers, whatever
+ * the verdict, so turning a FAIL into a VOID or INCONCLUSIVE never lowers the bar. The
  * author never counts, and neither does a second approval by the same person.
  *
  * Returns { required, approvals, met, line }. approvals holds the current log entries, one per
@@ -177,7 +178,7 @@ export function computeVerdict(state, policy = DEFAULT_POLICY) {
 export function overrideStatus(state, policy = DEFAULT_POLICY) {
   const pol = normalizePolicy(policy);
   const verdict = computeVerdict(state, pol);
-  const required = verdict && verdict.verdict === 'FAIL' && state.trials.count > pol.quorumThreshold ? 2 : 1;
+  const required = verdict && verdict.verdict !== 'PASS' && state.trials.count > pol.quorumThreshold ? 2 : 1;
   const sealHashNow = state.seal ? state.seal.hash : null;
   const current = (o) => o.sealHashAtOverride === sealHashNow && o.trialCountAtOverride === state.trials.count;
   const byApprover = new Map();

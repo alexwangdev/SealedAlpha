@@ -196,7 +196,7 @@ These appear on the panel, in the register (Sharpe needed, Max tries), in the re
 - A holdout can be entered only under a valid seal, and only once per seal. Resealing clears the holdout and keeps the old seal in the history.
 - An override applies only to the exact record it was granted on: the same seal hash and the same trial count. Any later change makes it stale. A stale override stays visible in red but no longer opens the gate.
 - The author can't override their own strategy, and an override needs a reason.
-- **Two approvers after a big search.** Overriding a FAIL that took more than 500 tries needs two different approvers, neither of them the author. Until the second one approves, the gate stays closed and the panel shows "Override 1/2". A Jira admin can change the 500 on the policy page. VOID and INCONCLUSIVE still need one approver.
+- **Two approvers after a big search.** After more than 500 tries, an override needs two different approvers, neither of them the author. Until the second one approves, the gate stays closed and the panel shows "Override 1/2". A Jira admin can change the 500 on the policy page. The rule covers FAIL, VOID and INCONCLUSIVE alike, so breaking the seal on a FAIL doesn't make it easier to override.
 - **Agent checks leave a receipt.** Each `check-strategy-ready` call is stored (the last 20) and shown on the panel (the last 5), with a one-line Jira comment if the caller may comment. The agent's name is what it calls itself; the account it ran as comes from Atlassian.
 - **Certificate.** The panel can show the record as one printable page, and as standalone HTML to save or file.
 - **Bulk import is all-or-nothing.** The panel's CSV import and MCP `log-trials` validate every row first, report each bad row by line number, and import nothing if any row fails. At most 1000 rows per import. Rows append to the hash chain in order, so an import and the same rows logged one by one give the same ledger head.
@@ -223,7 +223,7 @@ See **[docs/JUDGE-WALKTHROUGH.md](docs/JUDGE-WALKTHROUGH.md)** for a 5-minute cl
 
 ```
 npm install
-npm test            # 244 tests: engine, sandbox, certificate, two-approver override, pass diagnostics, demo setup, holdout windows, agent-sweep example, service, gate, actions, register, import, receipt, JQL property, policy
+npm test            # 245 tests: engine, sandbox, certificate, two-approver override, pass diagnostics, demo setup, holdout windows, agent-sweep example, service, gate, actions, register, import, receipt, JQL property, policy
 forge lint
 forge deploy -e development
 forge install --site <your-site>.atlassian.net --product jira -e development

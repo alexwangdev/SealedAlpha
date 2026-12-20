@@ -93,7 +93,7 @@ const App = () => {
                 <Field id="sa-bar" label="Confidence bar (%)" value={form.confidencePct} onChange={set('confidencePct')} help="50–99.9. Default 95." />
                 <Field id="sa-trades" label="Minimum trades" value={form.minTrades} onChange={set('minTrades')} help="Default 30." />
                 <Field id="sa-obs" label="Minimum observations (days)" value={form.minObservations} onChange={set('minObservations')} help="Default 60." />
-                <Field id="sa-quorum" label="Second approver above (tries)" value={form.quorumThreshold} onChange={set('quorumThreshold')} help="Overriding a FAIL with more tries needs two approvers. Default 500." />
+                <Field id="sa-quorum" label="Second approver above (tries)" value={form.quorumThreshold} onChange={set('quorumThreshold')} help="An override on a record with more tries needs two approvers. Default 500." />
               </Inline>
               <Inline space="space.100">
                 <Button appearance="primary" isDisabled={busy} onClick={() => save(form)}>Save policy</Button>

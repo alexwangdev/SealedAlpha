@@ -18,7 +18,7 @@ const SEAL_LABEL = {
 };
 
 const barText = (bar) => `${Math.round(bar * 1000) / 10}%`;
-const policyText = (p) => (p ? `Policy: confidence ≥ ${barText(p.confidenceBar)} · trades ≥ ${p.minTrades} · observations ≥ ${p.minObservations} · 2 approvers to override a FAIL above ${p.quorumThreshold} tries` : null);
+const policyText = (p) => (p ? `Policy: confidence ≥ ${barText(p.confidenceBar)} · trades ≥ ${p.minTrades} · observations ≥ ${p.minObservations} · 2 approvers to override above ${p.quorumThreshold} tries` : null);
 
 const pct = (x) => (x === null || x === undefined ? '—' : `${Math.round(x * 100)}%`);
 const fx = (x, d = 2) => (x === null || x === undefined ? '—' : Number(x).toFixed(d));
@@ -145,7 +145,7 @@ function OverrideForm({ onSubmit, busy, required }) {
     <Stack space="space.100">
       <SectionMessage appearance="error" title="Override the gate">
         <Text>An override is recorded permanently, hash-chained, and shown in red on this issue forever. It does not change the verdict. You cannot override a strategy you authored.</Text>
-        {required > 1 && <Text>After this many tries, a FAIL needs two different approvers. The gate stays closed until both have recorded an override.</Text>}
+        {required > 1 && <Text>After this many tries, an override needs two different approvers. The gate stays closed until both have recorded an override.</Text>}
       </SectionMessage>
       <Field label="Reason (required)" multiline {...bind('reason')} />
       <Button appearance="danger" isDisabled={busy} onClick={() => onSubmit(v)}>Record override</Button>

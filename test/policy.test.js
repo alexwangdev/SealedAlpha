@@ -34,7 +34,7 @@ const LOOSE = { confidencePct: '10', minTrades: '30', minObservations: '60' };
 describe('policy values', () => {
   test('defaults match the spec and the panel line', () => {
     assert.deepEqual({ ...DEFAULT_POLICY }, { confidenceBar: 0.95, minTrades: 30, minObservations: 60, quorumThreshold: 500 });
-    assert.equal(policyLine(DEFAULT_POLICY), 'Policy: confidence ≥ 95% · trades ≥ 30 · observations ≥ 60 · 2 approvers to override a FAIL above 500 tries');
+    assert.equal(policyLine(DEFAULT_POLICY), 'Policy: confidence ≥ 95% · trades ≥ 30 · observations ≥ 60 · 2 approvers to override above 500 tries');
     assert.deepEqual(normalizePolicy(undefined), { ...DEFAULT_POLICY });
   });
 
@@ -123,7 +123,7 @@ describe('policy admin', () => {
     assert.equal(computeVerdict(before).verdict, 'FAIL');
 
     const r = await policyAdmin.setPolicy('acct-admin', { ...LOOSE, confidencePct: '50' });
-    assert.equal(r.line, 'Policy: confidence ≥ 50% · trades ≥ 30 · observations ≥ 60 · 2 approvers to override a FAIL above 500 tries');
+    assert.equal(r.line, 'Policy: confidence ≥ 50% · trades ≥ 30 · observations ≥ 60 · 2 approvers to override above 500 tries');
     assert.equal(r.refreshed, 1);
     const after = await store.get(issueStorageKey('1'));
     assert.equal(after.trials.chainHead, before.trials.chainHead);
@@ -156,10 +156,10 @@ describe('policy admin', () => {
     const ready = await actions.checkStrategyReady({ issueKey: 'SAG-2' }, { principal: { accountId: 'a' } });
     assert.equal(ready.ready, false);
     const verdict = await actions.getVerdict({ issueKey: 'SAG-2' }, { principal: { accountId: 'a' } });
-    assert.equal(verdict.policy, 'Policy: confidence ≥ 95% · trades ≥ 500 · observations ≥ 60 · 2 approvers to override a FAIL above 500 tries');
+    assert.equal(verdict.policy, 'Policy: confidence ≥ 95% · trades ≥ 500 · observations ≥ 60 · 2 approvers to override above 500 tries');
 
     const receipt = buildReceipt({ issueKey: 'SAG-2', state, policy: pol, generatedAt: 'now' });
-    assert.match(receipt, /Policy used: confidence ≥ 95% · trades ≥ 500 · observations ≥ 60 · 2 approvers to override a FAIL above 500 tries \(set 2026-12-13T/);
+    assert.match(receipt, /Policy used: confidence ≥ 95% · trades ≥ 500 · observations ≥ 60 · 2 approvers to override above 500 tries \(set 2026-12-13T/);
     assert.match(receipt, /\*\*FAIL\*\*/);
   });
 

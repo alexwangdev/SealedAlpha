@@ -10,7 +10,7 @@ import { DSR_BAR, MIN_TRADES, MIN_OBSERVATIONS, barText } from './engine/verdict
 
 export const POLICY_KEY = 'sa:policy';
 export const POLICY_HISTORY_LIMIT = 50;
-/** Overriding a FAIL that took more tries than this needs two approvers. */
+/** Overriding any verdict on a record with more tries than this needs two approvers. */
 export const QUORUM_THRESHOLD = 500;
 export const DEFAULT_POLICY = Object.freeze({
   confidenceBar: DSR_BAR, minTrades: MIN_TRADES, minObservations: MIN_OBSERVATIONS, quorumThreshold: QUORUM_THRESHOLD,
@@ -108,7 +108,7 @@ export function isDefaultPolicy(p) {
     p.minObservations === DEFAULT_POLICY.minObservations && p.quorumThreshold === DEFAULT_POLICY.quorumThreshold;
 }
 
-/** "Policy: confidence ≥ 95% · trades ≥ 30 · observations ≥ 60 · 2 approvers to override a FAIL above 500 tries" */
+/** "Policy: confidence ≥ 95% · trades ≥ 30 · observations ≥ 60 · 2 approvers to override above 500 tries" */
 export function policyLine(p) {
-  return `Policy: confidence ≥ ${barText(p.confidenceBar)} · trades ≥ ${p.minTrades} · observations ≥ ${p.minObservations} · 2 approvers to override a FAIL above ${p.quorumThreshold} tries`;
+  return `Policy: confidence ≥ ${barText(p.confidenceBar)} · trades ≥ ${p.minTrades} · observations ≥ ${p.minObservations} · 2 approvers to override above ${p.quorumThreshold} tries`;
 }

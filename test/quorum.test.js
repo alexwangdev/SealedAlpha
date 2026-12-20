@@ -90,6 +90,23 @@ describe('dual-quorum override', () => {
     assert.deepEqual(await gate(), { result: true });
   });
 
+  test('turning the FAIL into a VOID or INCONCLUSIVE does not lower the bar', async () => {
+    const trial = { params: 'p', dataWindow: 'w', sharpeAnn: 0.1, observations: 252, tradeCount: 40, costsIncluded: true };
+    const voided = await setup();
+    await voided.svc.seal(ISSUE, DEMO_AUTHOR);
+    await voided.svc.logTrial(ISSUE, DEMO_AUTHOR, trial);
+    const short = await setup();
+    await short.svc.saveCandidate(ISSUE, DEMO_AUTHOR, { ...(await short.state()).candidate, observations: 59 });
+    for (const [want, { svc, gate }] of [['VOID', voided], ['INCONCLUSIVE', short]]) {
+      const v = await svc.recordOverride(ISSUE, 'acct-bob', { reason: 'r' });
+      assert.equal(v.verdict.verdict, want);
+      assert.equal(v.overrideLine, PENDING);
+      assert.equal((await gate()).result, false);
+      await svc.recordOverride(ISSUE, 'acct-carol', { reason: 'r' });
+      assert.equal((await gate()).result, true);
+    }
+  });
+
   test('a new trial makes the first approval stale, so two fresh ones are needed', async () => {
     const { svc, gate } = await setup();
     await svc.recordOverride(ISSUE, 'acct-bob', { reason: 'r' });
