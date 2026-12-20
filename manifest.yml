@@ -83,10 +83,9 @@ modules:
       function: check-ready-fn
       actionVerb: CREATE
       description: |
-        Check whether a strategy on a Jira work item may go live: the same rule as the Sealed Alpha
-        workflow gate (PASS, or an independent override). Call this before proposing that any
-        strategy goes live. It never approves or changes the strategy. Each call leaves a receipt on
-        the work item and posts a one-line Jira comment if you may comment there.
+        Check whether a strategy may go live: the same rule as the Jira workflow gate. Call this
+        before proposing go-live. It never approves or changes the strategy. Each call leaves a
+        receipt and a Jira comment if you may comment.
       inputs:
         issueKey:
           title: Work item key
