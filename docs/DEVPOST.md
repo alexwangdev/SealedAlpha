@@ -7,7 +7,7 @@
 **Category:** Apps for Specialized Industries (financial services)
 **Bonus:** Best app with Atlassian MCP
 
-**Installation link:** `INSTALL_LINK_HERE`
+**Installation link:** `{{INSTALL_LINK}}`
 **Code:** https://github.com/alexwangdev/SealedAlpha
 
 ---

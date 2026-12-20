@@ -4,7 +4,7 @@ You need a Jira Cloud site where you're an admin. A free site works.
 
 ## 1. Install (1 minute)
 
-1. Open the installation link from the Devpost submission: `INSTALL_LINK_HERE`.
+1. Open the installation link from the Devpost submission: `{{INSTALL_LINK}}`.
 2. Click **Get app**, choose your site, and click **Install**. The app asks for three permissions: app storage, reading Jira work, and writing Jira work (used only to post seal-hash comments).
 
 ## 2. Set up the demo and open the panel (1 minute)

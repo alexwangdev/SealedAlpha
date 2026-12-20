@@ -1,5 +1,7 @@
 # Sealed Alpha
 
+[![CI](https://github.com/alexwangdev/SealedAlpha/actions/workflows/ci.yml/badge.svg)](https://github.com/alexwangdev/SealedAlpha/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **Your coding agent tried 10,000 strategies last night. It showed you one. Sealed Alpha counts the other 9,999.**
 
 Sealed Alpha is a Jira app (Atlassian Forge) for strategy governance in quantitative finance. It keeps an append-only, hash-chained ledger of every backtest trial on a Jira work item. It seals the success criteria before the holdout. It computes a Deflated Sharpe Ratio verdict. Its workflow gate keeps a strategy from moving to Done unless it passes, or unless an independent approver records an override that stays visible in red.
@@ -8,11 +10,57 @@ The question it puts everywhere: **How many tries did it take?**
 
 > Decision support for strategy governance. Not investment advice.
 
+## The one-minute path
+
+1. **Set up the demo.** Install from {{INSTALL_LINK}}, open **Apps → Sealed Alpha** in the Jira sidebar, enter a project key and click **Set up demo**. It creates one work item per story. On each, click the **Apps** icon under the title and choose **Sealed Alpha**.
+2. **Story A, the agent's winner.** 200 tries, raw Sharpe 1.85 against a luck threshold of 2.77, confidence 18%: **FAIL**. With the gate on the project's workflow ([setup](docs/JUDGE-WALKTHROUGH.md#5-the-gate-2-minutes-optional)), the move to Done is blocked.
+3. **Story B, the honest one.** 3 tries, sealed before the holdout, confidence 96%: **PASS**. The move to Done goes through.
+4. **Story C, the goalpost move.** The parameters were edited after the seal: **VOID**, with the changed fields listed.
+
+### No Jira? Judge in 60 seconds
+
+You need Node 22 or later and a clone of this repo. Nothing to install.
+
+`node scripts/simulate.js` shows how good pure luck looks (about 20 seconds):
+
+```
+N trials | nights | median best Sharpe | P(best > 2.0)
+      10 |   4000 |               1.48 | 20%
+     100 |   2000 |               2.48 | 90%
+   10000 |    200 |               3.85 | 100%
+```
+
+`node examples/agent-sweep/sweep.mjs` runs an agent's 200-variant sweep on data with no edge:
+
+```
+200 variants on zero-edge data (seed 2). 86 had a positive Sharpe.
+Best: tsmom market=M08 lookback=90  Sharpe 1.70  (690 days, 121 trades)
+Wrote examples/agent-sweep/out/trials.csv and examples/agent-sweep/out/best.json.
+Log ALL of trials.csv to Sealed Alpha, not just the best line.
+```
+
+That winner is about 100% likely to beat luck if reported as the only try. With all 200 logged it gets 37% and **FAIL** ([details](examples/agent-sweep)).
+
 | The issue panel: 200 tries behind the winner | The gate: a broken seal can't reach Done |
 |---|---|
 | ![Sealed Alpha panel on story A: 200 tries, raw Sharpe 1.85 against a luck threshold of 2.77, confidence 18%, FAIL](docs/img/panel-story-a.png) | ![Jira refusing the move to Done: Sealed Alpha verdict is VOID because the seal hash no longer matches the parameters](docs/img/gate-blocked.png) |
 
 ![The register: every strategy worst first, with tries, raw Sharpe, luck threshold, Sharpe needed, max tries, confidence, verdict, seal and override](docs/img/register.png)
+
+## Why this exists (model-risk framing)
+
+A backtest is a model, and model-risk practice already says how to treat one. Sealed Alpha turns three of those habits into something Jira enforces.
+
+| Practice | Where it comes from | What Sealed Alpha records |
+|---|---|---|
+| Independent validation | "Effective challenge" by people independent enough to be objective: SR 11-7 (2011), carried into SR 26-2, which replaced it in April 2026 | The verdict comes from code, not the author. Only someone other than the author can override it |
+| Assumptions recorded before results | Documented design choices, assumptions and limitations: SR 11-7 and SR 26-2 | Hypothesis, parameters, success bar and windows are sealed before the holdout. A later edit gives VOID |
+| Audit trail | Documentation that lets others follow the decision: SR 11-7 and SR 26-2 | Hash-chained trials and overrides, the seal hash in a Jira comment, an exportable receipt |
+| Disclosure for hypothetical performance | SEC marketing rule, 17 CFR 275.206(4)-1(d)(6): enough information to understand the criteria, assumptions, risks and limitations. Backtests count as hypothetical performance | The number of tries, the luck threshold, costs, the windows and the policy used, on one receipt |
+
+These are references, not a claim of scope. SR 26-2 is supervisory guidance aimed mainly at larger banking organizations, it sets no enforceable standards, and it leaves generative and agentic AI models out of scope. The marketing rule covers investment advisers' advertisements and needs policies and procedures this app does not provide. Sources: [SR 26-2](https://www.federalreserve.gov/supervisionreg/srletters/sr2602.htm), [17 CFR 275.206(4)-1](https://www.ecfr.gov/current/title-17/chapter-II/part-275/section-275.206(4)-1).
+
+Sealed Alpha collects evidence; it does not make anyone compliant.
 
 ## The problem
 
@@ -135,7 +183,7 @@ These appear on the panel, in the register (Sharpe needed, Max tries), in the re
 
 See **[docs/JUDGE-WALKTHROUGH.md](docs/JUDGE-WALKTHROUGH.md)** for a 5-minute click-by-click walkthrough. In short:
 
-1. Install from the sharing link on a Jira Cloud site.
+1. Install from the sharing link ({{INSTALL_LINK}}) on a Jira Cloud site.
 2. Open the sidebar's **Apps → Sealed Alpha**, enter a project key and click **Set up demo**. It creates three work items with stories A, B and C. **Clear demo records** removes them again (admins only); real records are never touched.
 3. Open each work item, click the **Apps** icon under the title, and choose **Sealed Alpha**.
 4. To see the gate, add the **Sealed Alpha gate** validator to the Done transition of a **company-managed** project's workflow.
