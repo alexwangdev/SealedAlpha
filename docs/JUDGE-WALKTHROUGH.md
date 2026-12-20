@@ -35,6 +35,7 @@ The last line is a second, independent method (Harvey–Liu). Story A: "after 20
 
 1. **Register:** expand the left sidebar, open **Apps** and choose **Sealed Alpha**. Stories C (VOID), A (FAIL, 18%) and B (PASS, 96%) are listed worst first, with the same numbers as their panels. The **Luck-threshold explorer** tab shows the bar for any N; the **Audit** tab re-verifies each stored hash chain.
 2. **Audit receipt:** on story C's panel, click **Copy audit receipt**. The Markdown shows VOID and the sealed field that changed (lookback 60 → 45, vol target 10% → 12%).
+   **Certificate** shows the same facts on one page. **Copy as HTML** gives a standalone page to save, print or file.
 3. **JQL:** in the issue search, switch to JQL and run `sealedAlphaVerdict = FAIL ORDER BY sealedAlphaTries DESC`. Try `sealedAlphaVerdict in (FAIL, VOID)` to see both blocked stories. On our test site the results were up to date as soon as a panel changed.
 4. **Bulk import:** on a new work item, click **Import CSV**, paste rows with the header `params,dataWindow,sharpeAnn,observations,tradeCount,costsIncluded` and click **Import trials**. Change one row's `costsIncluded` to `maybe` and nothing is imported; the error names the line.
 5. **Holdout overlap:** on that work item, click **Record candidate** and set the in-sample window to `2021-01-04..2023-12-29` and the holdout window to `2023-10-02..2024-09-30`. The verdict is FAIL with "Holdout window … overlaps the in-sample window … (shared 2023-10-02..2023-12-29)", and the gate would block it.

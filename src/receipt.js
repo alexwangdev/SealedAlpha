@@ -11,7 +11,7 @@ import { APP_VERSION, ENGINE_ID } from './version.js';
 export { DEFAULT_POLICY };
 
 const DEMO_PREFIX = 'demo:';
-const SEAL_TEXT = {
+export const SEAL_TEXT = {
   missing: 'NOT SEALED — seal the criteria before the holdout.',
   valid: 'SEALED — criteria fixed before the holdout.',
   mismatch: 'SEAL BROKEN — sealed fields changed after sealing.',
@@ -20,7 +20,7 @@ const SEAL_TEXT = {
 
 const pct = (x) => (x === null || x === undefined || Number.isNaN(x) ? '—' : `${Math.round(x * 100)}%`);
 const fx = (x, d = 2) => (x === null || x === undefined || Number.isNaN(x) ? '—' : Number(x).toFixed(d));
-const who = (id) => (!id ? '—' : id.startsWith(DEMO_PREFIX) ? 'Overnight sweep agent (demo)' : `Atlassian account ${id}`);
+export const who = (id) => (!id ? '—' : id.startsWith(DEMO_PREFIX) ? 'Overnight sweep agent (demo)' : `Atlassian account ${id}`);
 /** Keep user text from breaking the Markdown layout. */
 const inline = (s) => String(s ?? '—').replace(/\r?\n/g, ' ').replace(/`/g, "'");
 

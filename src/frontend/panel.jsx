@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box, Stack, Inline, Heading, Text, Strong, Em, Lozenge, Button, ButtonGroup, ProgressBar,
   SectionMessage, Textfield, TextArea, Label, Checkbox, Spinner, DynamicTable, Code, User,
+  Modal, ModalHeader, ModalTitle, ModalBody, ModalFooter, ModalTransition,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -270,6 +271,66 @@ function Receipt({ onClose }) {
   );
 }
 
+function Certificate({ onClose }) {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState(null);
+  const [showHtml, setShowHtml] = useState(false);
+  useEffect(() => {
+    invoke('getCertificate')
+      .then((r) => (r && r.ok ? setData(r) : setErr((r && r.error) || 'Could not build the certificate.')))
+      .catch(() => setErr('Sealed Alpha could not reach its backend.'));
+  }, []);
+  const c = data && data.certificate;
+  return (
+    <Modal onClose={onClose} width="large">
+      <ModalHeader><ModalTitle>Certificate</ModalTitle></ModalHeader>
+      <ModalBody>
+        <Stack space="space.200">
+          {err && <SectionMessage appearance="error"><Text>{err}</Text></SectionMessage>}
+          {!c && !err && <Spinner label="Building certificate" />}
+          {c && showHtml && (
+            <Stack space="space.100">
+              <Text>Click in the box, select all and copy. Save it as an .html file, then open it to print or file it.</Text>
+              <TextArea id="sa-certificate-html" value={data.html} isReadOnly resize="vertical" minimumRows={16} />
+            </Stack>
+          )}
+          {c && !showHtml && (
+            <Stack space="space.200">
+              <Heading size="medium">{c.candidate}</Heading>
+              <Text>{c.issueKey}{c.demo ? ' (demo data)' : ''}</Text>
+              <SectionMessage appearance={c.verdict === 'PASS' ? 'success' : 'error'} title={c.overridden ? `${c.verdict}, OVERRIDDEN` : c.verdict}>
+                <Text>{c.reason}</Text>
+              </SectionMessage>
+              <DynamicTable rows={c.rows.map((r) => ({
+                key: r.label,
+                cells: [
+                  { key: 'l', content: <Strong>{r.label}</Strong> },
+                  { key: 'v', content: r.code ? <Code>{r.value}</Code> : r.value },
+                ],
+              }))} />
+              <Heading size="small">Overrides</Heading>
+              {!c.overrides.length && <Text>None.</Text>}
+              {c.overrides.map((o) => (
+                <SectionMessage key={o.hash} appearance="error" title={o.status}>
+                  <Text>Verdict was {o.verdict}, approved by {o.by} on {o.at}.</Text>
+                  <Text>Reason: {o.reason}</Text>
+                  <Code>{o.hash}</Code>
+                </SectionMessage>
+              ))}
+              <Text>Generated {c.generatedAt} by {c.generatedBy}</Text>
+              <Text><Strong>{c.footer}</Strong></Text>
+            </Stack>
+          )}
+        </Stack>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>Close</Button>
+        <Button appearance="primary" isDisabled={!c} onClick={() => setShowHtml(!showHtml)}>{showHtml ? 'Back to certificate' : 'Copy as HTML'}</Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
 function DemoButtons({ onLoad, busy }) {
   return (
     <ButtonGroup>
@@ -322,6 +383,7 @@ const App = () => {
       {form === 'holdout' && <HoldoutForm busy={busy} onSubmit={(v) => call('enterHoldout', v, closeForm)} />}
       {form === 'override' && <OverrideForm busy={busy} onSubmit={(v) => call('recordOverride', v, closeForm)} />}
       {form === 'receipt' && <Receipt onClose={closeForm} />}
+      <ModalTransition>{form === 'certificate' && <Certificate onClose={closeForm} />}</ModalTransition>
     </>
   );
   const messages = (
@@ -398,6 +460,7 @@ const App = () => {
         </Button>
         <Button isDisabled={view.sealState !== 'valid' || !!view.holdout} onClick={() => toggle('holdout')}>Enter holdout</Button>
         <Button onClick={() => toggle('receipt')}>Copy audit receipt</Button>
+        <Button onClick={() => setForm('certificate')}>Certificate</Button>
         {view.canOverride && <Button appearance="danger" onClick={() => toggle('override')}>Override…</Button>}
       </ButtonGroup>
       {forms}

@@ -11,6 +11,7 @@ import { forgeService, publishSeal } from './forge-service.js';
 import { STORIES } from './demo.js';
 import { parseTrialBatch } from './batch.js';
 import { buildReceipt } from './receipt.js';
+import { buildCertificate, certificateHtml } from './certificate.js';
 
 const service = forgeService();
 
@@ -45,6 +46,13 @@ resolver.define('logTrial', handle(async (req, c, p) => ({ view: await service.l
 resolver.define('getReceipt', handle(async (req, c) => {
   const state = await service.load(c.issueId);
   return { receipt: buildReceipt({ issueKey: c.issueId.key ?? c.issueId.id, state, policy: await service.policy(), generatedAt: new Date().toISOString() }) };
+}));
+
+resolver.define('getCertificate', handle(async (req, c) => {
+  const certificate = buildCertificate({
+    issueKey: c.issueId.key ?? c.issueId.id, state: await service.load(c.issueId), policy: await service.policy(), generatedAt: new Date().toISOString(),
+  });
+  return { certificate, html: certificateHtml(certificate) };
 }));
 
 resolver.define('importTrials', handle(async (req, c, p) => {
