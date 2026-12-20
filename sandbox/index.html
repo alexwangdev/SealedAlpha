@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sealed Alpha sandbox</title>
+<meta name="description" content="Set how many strategies were tried and see whether the best one beats luck. No login, no install.">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #11151b; --panel: #181e26; --line: #2c3541; --ink: #eef1f5; --muted: #a3afbd;
+  --luck: #ff7a59; /* the one accent: luck, and anything that fails because of it */
+  --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 40px 20px 56px; }
+h1 { font-size: clamp(2rem, 6vw, 3.4rem); line-height: 1.05; letter-spacing: -.03em; margin: 0 0 14px; max-width: 14ch; text-wrap: balance; }
+h2 { font-size: 1.3rem; letter-spacing: -.01em; margin: 0 0 6px; }
+p { margin: 0 0 12px; max-width: 65ch; }
+.muted, small { color: var(--muted); }
+a { color: var(--ink); text-underline-offset: 3px; }
+section { margin-top: 44px; }
+button, input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+.stories { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 28px; }
+.story { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; cursor: pointer; }
+.story:hover { border-color: var(--muted); }
+.story[aria-pressed="true"] { border-color: var(--ink); }
+.story b, .story span { display: block; }
+.story span { color: var(--muted); font-size: .9rem; }
+
+.calc { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; margin-top: 16px; }
+.field { margin-bottom: 20px; }
+.field div { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.field input[type=number] { width: 6.5em; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; height: 28px; accent-color: var(--ink); margin: 2px 0 0; }
+.readout { display: flex; flex-wrap: wrap; gap: 12px 36px; align-items: flex-end; }
+.num strong { display: block; font-size: 2.3rem; line-height: 1.1; letter-spacing: -.02em; }
+.num span { color: var(--muted); font-size: .9rem; }
+.chip { display: inline-block; font-weight: 700; padding: 5px 14px; border-radius: 6px; border: 2px solid var(--luck); color: var(--luck); }
+.chip.pass { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+#why { margin: 14px 0 8px; min-height: 3.1em; }
+
+svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+svg text { fill: var(--muted); font: 12px system-ui, "Segoe UI", sans-serif; }
+svg .label { fill: var(--ink); }
+.grid { stroke: var(--line); }
+
+textarea { width: 100%; min-height: 168px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; font: 14px/1.6 var(--mono); resize: vertical; overflow-wrap: anywhere; }
+textarea.broken { border-color: var(--luck); }
+.hash { font: 13px/1.6 var(--mono); overflow-wrap: anywhere; margin: 0 0 14px; }
+.hash dt { color: var(--muted); } .hash dd { margin: 0 0 6px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
+.btn { background: none; border: 1px solid var(--muted); border-radius: 6px; padding: 7px 16px; cursor: pointer; }
+.btn:hover { border-color: var(--ink); }
+footer { margin-top: 52px; border-top: 1px solid var(--line); padding-top: 20px; font-size: .92rem; color: var(--muted); }
+footer ul { padding-left: 1.2em; }
+@media (max-width: 760px) { .calc, .stories { grid-template-columns: 1fr; } .calc { gap: 20px; } main { padding-top: 28px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>How many tries did it take?</h1>
+  <p>Try enough trading strategies and one will look brilliant by luck. Set the number of tries and see whether the best result still stands out. This is the math <a href="https://github.com/alexwangdev/SealedAlpha">Sealed Alpha</a> runs inside Jira.</p>
+
+  <div class="stories" role="group" aria-label="Demo stories">
+    <button class="story" data-story="A" aria-pressed="false"><b>A: the agent's winner</b><span>200 tries, Sharpe 1.85, 252 days</span></button>
+    <button class="story" data-story="B" aria-pressed="false"><b>B: the honest one</b><span>3 tries, Sharpe 1.90, 756 days</span></button>
+    <button class="story" data-story="C" aria-pressed="false"><b>C: the goalpost move</b><span>Story B, edited after the seal</span></button>
+  </div>
+
+  <section aria-labelledby="calc-h">
+    <h2 id="calc-h">Calculator</h2>
+    <div class="calc">
+      <div>
+        <div class="field"><div><label for="n">Tries</label><input id="n" type="number" min="1" max="100000" step="1"></div><input id="n-r" type="range" min="0" max="5" step="0.01" aria-label="Tries, logarithmic slider"></div>
+        <div class="field"><div><label for="sr">Best Sharpe ratio (annualized)</label><input id="sr" type="number" min="-5" max="8" step="0.05"></div><input id="sr-r" type="range" min="0" max="5" step="0.05" aria-label="Best Sharpe ratio slider"></div>
+        <div class="field"><div><label for="t">Days of data</label><input id="t" type="number" min="60" max="10000" step="1"></div><input id="t-r" type="range" min="60" max="2520" step="12" aria-label="Days of data slider"></div>
+        <small>Assumes the tries' Sharpe ratios have a standard deviation of 1.0, normal returns, costs included, at least 30 trades, and a sealed plan with a positive holdout. The app reads these from the record.</small>
+      </div>
+      <div>
+        <div class="readout" aria-live="polite">
+          <div><span class="chip" id="chip"></span></div>
+          <div class="num"><strong id="conf"></strong><span>confidence it beats luck (needs 95%)</span></div>
+          <div class="num"><strong id="thr"></strong><span>luck threshold</span></div>
+        </div>
+        <p id="why"></p>
+        <svg id="chart" viewBox="0 0 560 270" role="img" aria-labelledby="chart-t"><title id="chart-t">Best Sharpe ratio that luck alone produces, by number of tries, with your result marked</title></svg>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="lab-h">
+    <h2 id="lab-h">Fault Lab: try to move the goalposts</h2>
+    <p>This plan was sealed before its holdout test. Change any character and the hash stops matching, so the verdict above becomes VOID.</p>
+    <textarea id="plan" spellcheck="false" autocomplete="off" aria-label="Sealed plan, as JSON"></textarea>
+    <div class="row"><span class="chip" id="seal" aria-live="polite"></span><button class="btn" id="restore">Restore</button></div>
+    <dl class="hash"><dt>Sealed SHA-256</dt><dd id="h-sealed"></dd><dt>Current SHA-256</dt><dd id="h-now"></dd></dl>
+  </section>
+
+  <footer>
+    <p>Check the math. These are computed on this page, now:</p>
+    <ul id="vectors"></ul>
+    <p>Deflated Sharpe Ratio: Bailey &amp; López de Prado, 2014. Tries are treated as independent. Nothing you type leaves this page. Decision support, not investment advice.</p>
+  </footer>
+</main>
+
+<script id="engine">
+// Copied from src/engine/stats.js (normCdf, normInv) and src/engine/dsr.js (luckThreshold,
+// deflatedSharpe). test/sandbox.test.js fails if the two ever disagree.
+function normCdf(z) {
+  if (z < 0) return 1 - normCdf(-z);
+  if (z > 40) return 1;
+  let term = z, sum = z;
+  for (let n = 1; n < 10000; n++) {
+    term *= z * z / (2 * n + 1);
+    sum += term;
+    if (term < 1e-17 * sum) break;
+  }
+  return Math.min(1, 0.5 + Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI) * sum);
+}
+function normInv(p) {
+  const A = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.38357751867269e2, -3.066479806614716e1, 2.506628277459239];
+  const B = [-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2, 6.680131188771972e1, -1.328068155288572e1];
+  const C = [-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const D = [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996, 3.754408661907416];
+  const tail = (q) => (((((C[0] * q + C[1]) * q + C[2]) * q + C[3]) * q + C[4]) * q + C[5]) / ((((D[0] * q + D[1]) * q + D[2]) * q + D[3]) * q + 1);
+  if (p < 0.02425) return tail(Math.sqrt(-2 * Math.log(p)));
+  if (p > 1 - 0.02425) return -tail(Math.sqrt(-2 * Math.log(1 - p)));
+  const q = p - 0.5, r = q * q;
+  return (((((A[0] * r + A[1]) * r + A[2]) * r + A[3]) * r + A[4]) * r + A[5]) * q / (((((B[0] * r + B[1]) * r + B[2]) * r + B[3]) * r + B[4]) * r + 1);
+}
+function luckThreshold(N, sd) {
+  if (N === 1) return 0;
+  const g = 0.5772156649;
+  return sd * ((1 - g) * normInv(1 - 1 / N) + g * normInv(1 - 1 / (N * Math.E)));
+}
+function confidence(srAnn, sr0Ann, T, skew = 0, kurt = 3) {
+  const sr = srAnn / Math.sqrt(252), sr0 = sr0Ann / Math.sqrt(252);
+  return normCdf((sr - sr0) * Math.sqrt(T - 1) / Math.sqrt(1 - skew * sr + ((kurt - 1) / 4) * sr * sr));
+}
+// Story B's sealed fields and hash, exactly as the app computes them.
+const SEALED_PLAN = '{"holdoutWindow":"2024-01-02..2024-12-31","hypothesis":"60-day time-series momentum persists across futures markets","inSampleWindow":"2021-01-04..2023-12-29","killSwitchOwner":"Head of Risk (demo)","maxLoss":"8% drawdown","name":"Trend 60d (pre-registered)","params":"trend lookback=60 vol-target=10%","successBar":"Confidence it beats luck ≥ 95% and holdout Sharpe > 0"}';
+const SEALED_HASH = '532e2dea5d74e15b4f643d70bd5d8a11c7fa0ed67ef43c9f0d8fcd406a656dbe';
+</script>
+<script>
+const $ = (id) => document.getElementById(id);
+const pct = (x) => Math.round(x * 100) + '%';
+const STORIES = { A: { n: 200, sr: 1.85, t: 252 }, B: { n: 3, sr: 1.9, t: 756 }, C: { n: 3, sr: 1.9, t: 756 } };
+const state = { n: 200, sr: 1.85, t: 252, story: 'A', sealOk: true };
+const LIMITS = { n: [1, 100000, true], sr: [-5, 8, false], t: [60, 10000, true] };
+
+// ---------- chart: x = tries (log), y = Sharpe ----------
+const W = 560, H = 270, L = 34, R = 14, TOP = 16, BOT = 36;
+const px = (n) => L + (Math.log10(n) / 5) * (W - L - R);
+const py = (s) => H - BOT - (Math.max(0, Math.min(6, s)) / 6) * (H - TOP - BOT);
+const curve = Array.from({ length: 101 }, (_, i) => Math.max(1, Math.round(10 ** (i / 20))));
+let hoverN = null;
+function draw(thr) {
+  const at = hoverN ?? state.n;
+  const sr = state.sr, x = px(state.n), right = x > W - 170;
+  const grid = [0, 2, 4, 6].map((s) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${py(s)}" y2="${py(s)}"/><text x="${L - 8}" y="${py(s) + 4}" text-anchor="end">${s}</text>`).join('');
+  const ticks = [1, 10, 100, 1000, 10000, 100000].map((n) => `<text x="${px(n)}" y="${H - 16}" text-anchor="${n === 1 ? 'start' : n === 100000 ? 'end' : 'middle'}">${n.toLocaleString('en-US')}</text>`).join('');
+  const path = curve.map((n, i) => `${i ? 'L' : 'M'}${px(n).toFixed(1)} ${py(luckThreshold(n, 1)).toFixed(1)}`).join('');
+  const label = hoverN
+    ? `<line x1="${px(at)}" x2="${px(at)}" y1="${TOP}" y2="${H - BOT}" stroke="var(--muted)"/><text class="label" x="${L + 8}" y="${TOP + 10}">After ${at.toLocaleString('en-US')} ${at === 1 ? 'try' : 'tries'}, luck reaches ${luckThreshold(at, 1).toFixed(2)}</text>`
+    : '';
+  $('chart').innerHTML = `<title id="chart-t">Best Sharpe ratio that luck alone produces, by number of tries, with your result marked</title>${grid}${ticks}
+    <text x="${(L + W - R) / 2}" y="${H - 1}" text-anchor="middle">Tries</text>
+    <path d="${path}" fill="none" stroke="var(--luck)" stroke-width="2"/>
+    <text class="label" x="${W - R}" y="${py(luckThreshold(100000, 1)) - 12}" text-anchor="end">What luck alone reaches</text>
+    <line x1="${x}" x2="${x}" y1="${py(sr)}" y2="${py(thr)}" stroke="var(--muted)" stroke-dasharray="3 3"/>
+    <circle cx="${x}" cy="${py(sr)}" r="6" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/>
+    <text class="label" x="${x + (right ? -12 : 12)}" y="${py(sr) + (sr < thr ? 16 : -8)}" text-anchor="${right ? 'end' : 'start'}">Your result, ${sr.toFixed(2)}</text>${label}`;
+}
+$('chart').addEventListener('pointermove', (e) => {
+  const box = $('chart').getBoundingClientRect();
+  const f = ((e.clientX - box.left) / box.width * W - L) / (W - L - R);
+  hoverN = Math.max(1, Math.round(10 ** (Math.max(0, Math.min(1, f)) * 5)));
+  draw(luckThreshold(state.n, 1));
+});
+$('chart').addEventListener('pointerleave', () => { hoverN = null; draw(luckThreshold(state.n, 1)); });
+
+// ---------- calculator ----------
+function render(skip) {
+  const thr = luckThreshold(state.n, 1), c = confidence(state.sr, thr, state.t);
+  const verdict = !state.sealOk ? 'VOID' : c >= 0.95 ? 'PASS' : 'FAIL';
+  $('chip').textContent = verdict;
+  $('chip').classList.toggle('pass', verdict === 'PASS');
+  $('conf').textContent = state.sealOk ? pct(c) : 'None';
+  $('thr').textContent = thr.toFixed(2);
+  const tries = `${state.n.toLocaleString('en-US')} ${state.n === 1 ? 'try' : 'tries'}`;
+  $('why').textContent = verdict === 'VOID'
+    ? 'The plan below changed after it was sealed, so there is no verdict until it is restored or sealed again.'
+    : verdict === 'PASS'
+      ? `After ${tries}, luck alone would reach about ${thr.toFixed(2)}. A Sharpe of ${state.sr.toFixed(2)} over ${state.t} days clears it.`
+      : `After ${tries}, luck alone would reach about ${thr.toFixed(2)}. A Sharpe of ${state.sr.toFixed(2)} over ${state.t} days is not enough to tell it from luck.`;
+  if (skip !== 'n') $('n').value = state.n;
+  if (skip !== 'sr') $('sr').value = state.sr;
+  if (skip !== 't') $('t').value = state.t;
+  if (skip !== 'n-r') $('n-r').value = Math.log10(state.n);
+  if (skip !== 'sr-r') $('sr-r').value = state.sr;
+  if (skip !== 't-r') $('t-r').value = state.t;
+  $('n-r').setAttribute('aria-valuetext', tries);
+  document.querySelectorAll('.story').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.story === state.story)));
+  draw(thr);
+}
+function set(key, raw, from) {
+  const [min, max, whole] = LIMITS[key];
+  const v = Number(raw);
+  if (raw === '' || !Number.isFinite(v) || v < min || v > max) return; // keep the last valid value while typing
+  state[key] = whole ? Math.round(v) : v;
+  state.story = null;
+  render(from);
+}
+for (const k of ['n', 'sr', 't']) {
+  $(k).addEventListener('input', (e) => set(k, e.target.value, k));
+  $(k).addEventListener('change', () => render());
+  $(k + '-r').addEventListener('input', (e) => set(k, k === 'n' ? Math.round(10 ** e.target.value) : e.target.value, k + '-r'));
+}
+
+// ---------- Fault Lab ----------
+let check = 0;
+async function checkSeal() {
+  const mine = ++check;
+  if (!globalThis.crypto || !crypto.subtle) {
+    $('seal').textContent = 'This browser blocks hashing here. Open the page over https.';
+    return;
+  }
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode($('plan').value));
+  if (mine !== check) return; // a newer edit is already being hashed
+  const now = [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  state.sealOk = now === SEALED_HASH;
+  $('seal').textContent = state.sealOk ? 'SEALED — hash matches' : 'VOID — hash mismatch';
+  $('seal').classList.toggle('pass', state.sealOk);
+  $('plan').classList.toggle('broken', !state.sealOk);
+  $('h-sealed').textContent = SEALED_HASH;
+  $('h-now').textContent = now;
+  render();
+}
+$('plan').addEventListener('input', () => { state.story = null; checkSeal(); });
+function load(name) {
+  Object.assign(state, STORIES[name], { story: name });
+  $('plan').value = name === 'C' ? SEALED_PLAN.replace('lookback=60 vol-target=10%', 'lookback=45 vol-target=12%') : SEALED_PLAN;
+  render();
+  checkSeal();
+}
+document.querySelectorAll('.story').forEach((b) => b.addEventListener('click', () => load(b.dataset.story)));
+$('restore').addEventListener('click', () => load('B'));
+
+// ---------- footer vectors ----------
+$('vectors').innerHTML = [[200, 1.85, 252, '2.77', '18%'], [3, 1.9, 756, '0.85', '96%']].map(([n, sr, t, wantThr, wantConf]) => {
+  const thr = luckThreshold(n, 1), c = pct(confidence(sr, thr, t));
+  const ok = thr.toFixed(2) === wantThr && c === wantConf;
+  return `<li>${n} tries, Sharpe ${sr.toFixed(2)}, ${t} days: threshold ${thr.toFixed(2)}, confidence ${c}. ${ok ? 'Matches' : 'DOES NOT MATCH'} the expected ${wantThr} and ${wantConf}.</li>`;
+}).join('');
+load('A');
+</script>
+</body>
+</html>

@@ -19,7 +19,9 @@ The question it puts everywhere: **How many tries did it take?**
 
 ### No Jira? Judge in 60 seconds
 
-You need Node 22 or later and a clone of this repo. Nothing to install.
+**In the browser:** open the [sandbox]({{SANDBOX_URL}}). Move the number of tries, load the three stories, then edit a sealed plan and watch it turn VOID. No login.
+
+**In a terminal:** you need Node 22 or later and a clone of this repo. Nothing to install.
 
 `node scripts/simulate.js` shows how good pure luck looks (about 20 seconds):
 
