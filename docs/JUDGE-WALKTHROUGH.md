@@ -5,7 +5,7 @@ You need a Jira Cloud site where you're an admin. A free site works.
 ## 1. Install (1 minute)
 
 1. Open the installation link from the Devpost submission: `{{INSTALL_LINK}}`.
-2. Click **Get app**, choose your site, and click **Install**. The app asks for three permissions: app storage, reading Jira work, and writing Jira work (used only to post seal-hash comments).
+2. Click **Get app**, choose your site, and click **Install**. The app asks for three permissions: app storage, reading Jira work, and writing Jira work (used only to post seal-hash and agent-check comments).
 
 ## 2. Set up the demo and open the panel (1 minute)
 
@@ -63,7 +63,7 @@ Open **Settings** (the gear) **→ Marketplace apps**, then **Sealed Alpha polic
 
 ## 7. Rovo agent (optional, needs Rovo on the site)
 
-Open Rovo chat on a demo work item, pick the **Sealed Alpha** agent, and try the starter **"How many tries did this strategy take?"** or **"Is this strategy ready to go live?"**. The agent reads the verdict through the app's read-only actions and explains it. It can't approve anything.
+Open Rovo chat on a demo work item, pick the **Sealed Alpha** agent, and try the starter **"How many tries did this strategy take?"** or **"Is this strategy ready to go live?"**. The agent reads the verdict through the app's actions and explains it. It can't approve anything.
 
 Everything in steps 2 to 6 works without Rovo.
 
@@ -71,6 +71,6 @@ Everything in steps 2 to 6 works without Rovo.
 
 1. In **Atlassian Administration → Apps → Sites →** your site **→ Connected apps → Sealed Alpha**, enable the MCP tools `log-trial`, `log-trials`, `check-strategy-ready` and `get-verdict`.
 2. Point an MCP client (for example Claude Code) at `https://mcp.atlassian.com/forge/7be389f2-2a3c-45ec-8415-5389b9c069a9` and approve the Atlassian sign-in.
-3. Ask the agent to log a trial on a work item. It appears in that work item's panel, and the trial count goes up. Then ask it whether the strategy is ready to go live: it calls `check-strategy-ready`, which applies the same rule as the gate.
+3. Ask the agent to log a trial on a work item. It appears in that work item's panel, and the trial count goes up. Then ask it whether the strategy is ready to go live: it calls `check-strategy-ready`, which applies the same rule as the gate. The check appears under **Agent checks** on the panel and as a one-line Jira comment.
 
 See [`skills/sealed-alpha/SKILL.md`](../skills/sealed-alpha/SKILL.md) for the instructions coding agents follow.

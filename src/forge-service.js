@@ -80,6 +80,16 @@ export async function publishSeal(service, issueId, seal, demo) {
   }
 }
 
+/** Post a one-paragraph plain-text comment as the app. Throws if Jira refuses it. */
+export async function postComment(issueId, text) {
+  const res = await asApp().requestJira(route`/rest/api/3/issue/${issueId}/comment`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } }),
+  });
+  if (!res.ok) throw new Error(`comment failed: ${res.status}`);
+}
+
 /** Whether the calling user is a Jira administrator, asked as that user. */
 export async function isJiraAdmin() {
   const res = await asUser().requestJira(route`/rest/api/3/mypermissions?permissions=ADMINISTER`, {

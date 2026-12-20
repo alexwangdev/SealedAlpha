@@ -160,7 +160,7 @@ describe('get-verdict', () => {
     assert.match(r.seal, /^SEAL BROKEN/);
   });
 
-  test('read-only: does not write', async () => {
+  test('get-verdict never writes; a readiness check on an empty record leaves nothing', async () => {
     const writes = [];
     const store = memoryStore();
     const service = createService({ store: { get: store.get, set: async (k, v) => { writes.push(k); return store.set(k, v); } } });
@@ -205,6 +205,67 @@ describe('check-strategy-ready mirrors the workflow gate', () => {
     assert.equal(r.ready, true);
     assert.equal(r.overridden, true);
     assert.match(r.message, /Ready only by override/);
+  });
+});
+
+describe('agent check receipts', () => {
+  const entry = (n) => ({ by: 'acct-me', label: null, ready: false, verdict: 'FAIL', tries: n, confidencePct: 18 });
+
+  test('a check is recorded with time, label, verdict, tries and confidence, and leaves the record alone', async () => {
+    const { actions, service } = setup();
+    await service.loadDemo('10001', 'acct-me', STORIES.A);
+    const before = await service.load('10001');
+    const r = await actions.checkStrategyReady({ issueKey: 'SAG-1', agentName: ' Claude\nCode ' }, ME);
+    assert.deepEqual(r.receipt, { recorded: true, commented: false });
+    const [c, ...rest] = await service.agentChecks('10001');
+    assert.equal(rest.length, 0);
+    assert.match(c.at, /^2026-12-13T/);
+    assert.deepEqual({ ...c, at: null }, { at: null, by: 'acct-me', label: 'Claude Code', ready: false, verdict: 'FAIL', tries: 200, confidencePct: 18 });
+    assert.deepEqual(await service.load('10001'), before);
+  });
+
+  test('keeps the last 20, oldest dropped; the panel gets the last 5, newest first', async () => {
+    const { service } = setup();
+    for (let i = 1; i <= 23; i++) await service.recordAgentCheck('10001', entry(i));
+    const all = await service.agentChecks('10001');
+    assert.equal(all.length, 20);
+    assert.equal(all[0].tries, 4);
+    const view = await service.getView('10001', 'v');
+    assert.deepEqual(view.agentChecks.map((c) => c.tries), [23, 22, 21, 20, 19]);
+    assert.deepEqual(Object.keys(view.agentChecks[0]).sort(), ['at', 'by', 'confidencePct', 'label', 'ready', 'tries', 'verdict']);
+    assert.deepEqual((await service.getView('10002', 'v')).agentChecks, []);
+  });
+
+  test('posts one comment, only when the caller may comment', async () => {
+    const posted = [];
+    let allowed = true;
+    const { actions, service } = setup({ canComment: async () => allowed, postComment: async (id, text) => { posted.push([id, text]); } });
+    await service.loadDemo('10001', 'acct-me', STORIES.A);
+    assert.equal((await actions.checkStrategyReady({ issueKey: 'SAG-1', agentName: 'Claude Code' }, ME)).receipt.commented, true);
+    assert.deepEqual(posted, [['10001', 'Sealed Alpha agent check: NOT READY. Verdict FAIL, 200 tries, confidence 18%. Agent: Claude Code (self-reported).']]);
+    allowed = false;
+    assert.deepEqual((await actions.checkStrategyReady({ issueKey: 'SAG-1' }, ME)).receipt, { recorded: true, commented: false });
+    assert.equal(posted.length, 1);
+  });
+
+  test('a failing comment or store never changes the answer', async () => {
+    const { actions, service } = setup({ canComment: async () => true, postComment: async () => { throw new Error('403'); } });
+    await service.loadDemo('10002', 'acct-me', STORIES.B);
+    const r = await actions.checkStrategyReady({ issueKey: 'SAG-2' }, ME);
+    assert.equal(r.ready, true);
+    assert.deepEqual(r.receipt, { recorded: true, commented: false });
+    service.recordAgentCheck = async () => { throw new Error('kvs down'); };
+    const r2 = await actions.checkStrategyReady({ issueKey: 'SAG-2' }, ME);
+    assert.equal(r2.ready, true);
+    assert.equal(r2.receipt.recorded, false);
+  });
+
+  test('loading another demo clears the earlier checks', async () => {
+    const { service } = setup();
+    await service.loadDemo('10001', 'acct-me', STORIES.A);
+    await service.recordAgentCheck('10001', entry(1));
+    await service.loadDemo('10001', 'acct-me', STORIES.B);
+    assert.deepEqual(await service.agentChecks('10001'), []);
   });
 });
 

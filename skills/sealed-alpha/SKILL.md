@@ -17,7 +17,7 @@ Tools (Sealed Alpha MCP server, `https://mcp.atlassian.com/forge/<appId>`):
 | `log-trial` | Appends one trial to the work item's hash-chained ledger. Permanent. |
 | `log-trials` | Appends a whole sweep (up to 1000 trials, CSV or JSON) in order. All-or-nothing: one bad row imports nothing. Permanent. |
 | `get-verdict` | Reads the verdict: tries, raw Sharpe, luck threshold, confidence it beats luck, reasons. |
-| `check-strategy-ready` | Applies the same rule as the Jira workflow gate. Returns `ready`. |
+| `check-strategy-ready` | Applies the same rule as the Jira workflow gate. Returns `ready`. Pass `agentName`. Each call leaves a receipt and a one-line Jira comment, so call it once per decision, not in a loop. |
 
 ## Rules
 
@@ -59,7 +59,7 @@ log-trials { issueKey: "SAG-7", trials: "params,dataWindow,sharpeAnn,observation
 log-trial { issueKey: "SAG-7", params: "lookback=25 z=1.5", dataWindow: "2015-01-01..2023-12-31",
             sharpeAnn: 0.97, observations: 2264, tradeCount: 305, costsIncluded: true }
 
-check-strategy-ready { issueKey: "SAG-7" }
+check-strategy-ready { issueKey: "SAG-7", agentName: "Claude Code" }
 # -> ready: false, message: "Not ready. Sealed Alpha verdict is FAIL: Not distinguishable from luck: ..."
 ```
 

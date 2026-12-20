@@ -249,6 +249,29 @@ function RecentTrials({ trials }) {
   );
 }
 
+function AgentChecks({ checks }) {
+  if (!checks || !checks.length) return null;
+  const head = { cells: ['When', 'Agent (self-reported)', 'Run as', 'Answer', 'Verdict', 'Tries', 'Confidence'].map((c) => ({ key: c, content: c })) };
+  const rows = checks.map((c, i) => ({
+    key: `${c.at}-${i}`,
+    cells: [
+      { key: 'w', content: `${c.at.slice(0, 16).replace('T', ' ')} UTC` },
+      { key: 'a', content: c.label || 'Not given' },
+      { key: 'b', content: <Person id={c.by} /> },
+      { key: 'r', content: c.ready ? 'Ready' : 'Not ready' },
+      { key: 'v', content: c.verdict ?? 'None' },
+      { key: 't', content: String(c.tries) },
+      { key: 'c', content: c.confidencePct === null ? 'None' : `${c.confidencePct}%` },
+    ],
+  }));
+  return (
+    <Stack space="space.050">
+      <Heading size="xsmall">Agent checks</Heading>
+      <DynamicTable head={head} rows={rows} />
+    </Stack>
+  );
+}
+
 function Receipt({ onClose }) {
   const [text, setText] = useState(null);
   const [err, setErr] = useState(null);
@@ -465,6 +488,7 @@ const App = () => {
       </ButtonGroup>
       {forms}
 
+      <AgentChecks checks={view.agentChecks} />
       <RecentTrials trials={view.trials} />
       <Stack space="space.050">
         {view.demo && <Text><Em>This is demo data. Swap in another demo story:</Em></Text>}

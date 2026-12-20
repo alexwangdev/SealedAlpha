@@ -45,7 +45,7 @@ modules:
   rovo:agent:
     - key: sealed-alpha-agent
       name: Sealed Alpha
-      description: Explains Sealed Alpha verdicts and answers "how many tries did it take". Read-only; never approves.
+      description: Explains Sealed Alpha verdicts and answers "how many tries did it take". Never approves.
       icon: resource:icons;sealed-alpha.svg
       prompt: resource:rovo-prompt;prompt.txt
       conversationStarters:
@@ -81,17 +81,23 @@ modules:
     - key: check-strategy-ready
       name: Check strategy ready
       function: check-ready-fn
-      actionVerb: GET
+      actionVerb: CREATE
       description: |
         Check whether a strategy on a Jira work item may go live: the same rule as the Sealed Alpha
         workflow gate (PASS, or an independent override). Call this before proposing that any
-        strategy goes live. Read-only; it never approves anything.
+        strategy goes live. It never approves or changes the strategy. Each call leaves a receipt on
+        the work item and posts a one-line Jira comment if you may comment there.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: false
           description: Jira work item key, for example SAG-1. Optional when opened on a work item.
+        agentName:
+          title: Agent name
+          type: string
+          required: false
+          description: Your own name, for example "Claude Code". Shown on the receipt as self-reported.
     - key: log-trial
       name: Log trial
       function: log-trial-fn

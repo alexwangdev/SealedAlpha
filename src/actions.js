@@ -29,6 +29,19 @@ export function issueKeyOf(payload) {
   return key;
 }
 
+/** The name an agent gives itself. Self-reported, so it is shown as such and never used for access. */
+export function agentLabelOf(payload) {
+  const raw = (payload || {}).agentName;
+  if (raw === undefined || raw === null) return null;
+  return String(raw).replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim().slice(0, 60) || null;
+}
+
+/** One line for the Jira comment that records a readiness check. */
+export function checkCommentText(c) {
+  const confidence = c.confidencePct === null ? 'no confidence figure' : `confidence ${c.confidencePct}%`;
+  return `Sealed Alpha agent check: ${c.ready ? 'READY' : 'NOT READY'}. Verdict ${c.verdict ?? 'none'}, ${c.tries} ${c.tries === 1 ? 'try' : 'tries'}, ${confidence}.${c.label ? ` Agent: ${c.label} (self-reported).` : ''}`;
+}
+
 const pct = (x) => (x === null || x === undefined || Number.isNaN(x) ? null : Math.round(x * 100));
 const r2 = (x) => (x === null || x === undefined || Number.isNaN(x) ? null : Math.round(x * 100) / 100);
 
@@ -93,10 +106,12 @@ function empty(state) {
  *   service,                                   // createService(...)
  *   resolveIssue(key) -> { id, key } | null,   // as the CALLER: null if they cannot see it
  *   canEdit(issueId) -> boolean,               // as the CALLER
+ *   canComment(issueId) -> boolean,            // as the CALLER (optional, with postComment)
+ *   postComment(issueId, text),                // as the app (optional)
  * }
  */
 export function createActions(deps) {
-  const { service, resolveIssue, canEdit } = deps;
+  const { service, resolveIssue, canEdit, canComment, postComment } = deps;
 
   async function visibleIssue(payload, context) {
     const caller = callerOf(context);
@@ -134,6 +149,26 @@ export function createActions(deps) {
     }
   }
 
+  /**
+   * Keep a receipt of a readiness check, and comment on the work item if the caller could have
+   * commented there themselves. Neither can change or fail the answer; failures are logged.
+   */
+  async function recordCheck(issue, check) {
+    let recorded = false;
+    let commented = false;
+    try {
+      const entry = await service.recordAgentCheck(issue, check);
+      recorded = true;
+      if (postComment && canComment && await canComment(issue.id)) {
+        await postComment(issue.id, checkCommentText(entry));
+        commented = true;
+      }
+    } catch (e) {
+      console.error('Sealed Alpha: agent check receipt incomplete', e && e.message);
+    }
+    return { recorded, commented };
+  }
+
   return {
     /** GET: the verdict, explained. */
     getVerdict: (payload, context) => wrap(async () => {
@@ -145,9 +180,12 @@ export function createActions(deps) {
       return { ok: true, ...summarize(key, state, await service.policy()) };
     }),
 
-    /** GET: would the workflow gate let this go live right now? Same rule as the validator. */
+    /**
+     * Would the workflow gate let this go live right now? Same rule as the validator. Changes
+     * nothing about the strategy, but leaves a receipt that the check was made.
+     */
     checkStrategyReady: (payload, context) => wrap(async () => {
-      const { key, issueId } = await visibleIssue(payload, context);
+      const { caller, key, issueId } = await visibleIssue(payload, context);
       const state = await service.load(issueId);
       const pol = await service.policy();
       const gate = gateDecision(empty(state) ? null : state, pol);
@@ -157,8 +195,13 @@ export function createActions(deps) {
           ? `Ready only by override: the verdict is ${gate.verdict}, but an independent approver recorded an override.`
           : 'Ready: the verdict is PASS. The workflow gate will allow the move to Done.')
         : (empty(state) ? `Not ready: no strategy record on ${key}. Log every trial and a candidate first.` : `Not ready. ${gate.message}`);
+      const receipt = empty(state) ? { recorded: false, commented: false } : await recordCheck({ id: issueId, key }, {
+        by: caller, label: agentLabelOf(payload), ready: gate.allowed, verdict: summary.verdict,
+        tries: summary.howManyTries, confidencePct: summary.confidenceItBeatsLuckPct,
+      });
       return {
         ok: true,
+        receipt,
         issueKey: key,
         ready: !!gate.allowed,
         overridden: !!gate.overridden,

@@ -3,7 +3,7 @@
 // storage reads and writes run as the app.
 
 import { asUser, route } from '@forge/api';
-import { forgeService } from './forge-service.js';
+import { forgeService, postComment } from './forge-service.js';
 import { createActions } from './actions.js';
 
 const service = forgeService();
@@ -19,17 +19,23 @@ async function resolveIssue(key) {
   return json.id ? { id: String(json.id), key: json.key } : null;
 }
 
-async function canEdit(issueId) {
+async function hasPermission(issueId, permission) {
   const res = await asUser().requestJira(
-    route`/rest/api/3/mypermissions?issueId=${issueId}&permissions=EDIT_ISSUES`,
+    route`/rest/api/3/mypermissions?issueId=${issueId}&permissions=${permission}`,
     { headers: { Accept: 'application/json' } },
   );
   if (!res.ok) return false;
   const json = await res.json();
-  return !!(json.permissions && json.permissions.EDIT_ISSUES && json.permissions.EDIT_ISSUES.havePermission);
+  return !!(json.permissions && json.permissions[permission] && json.permissions[permission].havePermission);
 }
 
-const actions = createActions({ service, resolveIssue, canEdit });
+const actions = createActions({
+  service,
+  resolveIssue,
+  canEdit: (issueId) => hasPermission(issueId, 'EDIT_ISSUES'),
+  canComment: (issueId) => hasPermission(issueId, 'ADD_COMMENTS'),
+  postComment,
+});
 
 // Log only the shape of the invocation context (never values), to confirm where the caller id lives.
 function traced(name, fn) {

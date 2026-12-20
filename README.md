@@ -187,7 +187,7 @@ These appear on the panel, in the register (Sharpe needed, Max tries), in the re
 | JQL | `jira:entityProperty` | Each work item carries a `sealed-alpha` property indexed as `sealedAlphaVerdict`, `sealedAlphaTries` and `sealedAlphaConfidence` (whole percent). |
 | Policy | `jira:adminPage` | Jira admins set the confidence bar, minimum trades and minimum observations. Every change is kept with who and when. |
 | Workflow gate | `jira:workflowValidator` | Blocks the transition unless PASS or a current override. The error names the verdict and its top reason. Fails closed if the record cannot be read. |
-| Rovo agent | `rovo:agent` + `action` | "Sealed Alpha" explains a verdict and answers "how many tries did this take?". Read-only actions only; it refuses to approve. |
+| Rovo agent | `rovo:agent` + `action` | "Sealed Alpha" explains a verdict and answers "how many tries did this take?". It cannot change a strategy or approve one; a readiness check leaves a receipt. |
 | MCP server | `rovo:mcp` | Tools `log-trial` and `log-trials` (create), `check-strategy-ready` and `get-verdict` (read), for coding agents. |
 | Agent skill | [`skills/sealed-alpha/SKILL.md`](skills/sealed-alpha/SKILL.md) | Tells coding agents to log every trial including failures, never delete, and call `check-strategy-ready` before proposing a strategy goes live. |
 
@@ -200,7 +200,7 @@ These appear on the panel, in the register (Sharpe needed, Max tries), in the re
 - **Policy changes never rewrite history silently.** Verdicts are always computed live under the current policy. A change only refreshes cached register entries and JQL values; no ledger, seal or override changes. The panel, register and receipt all state the policy in force.
 - MCP `log-trial` and `log-trials` require the caller to have edit permission on the work item. Read tools check that the caller can see it. The caller's identity comes from Forge, never from the request body.
 
-**Data and permissions.** Everything is stored in Forge storage. There are no external calls and no analytics. Scopes: `storage:app`, `read:jira-work`, `write:jira-work` (for the seal comment). Each work item keeps aggregates, the most recent 100 trials and the hash-chain head, which keeps it under the 128 KB storage value limit. See [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
+**Data and permissions.** Everything is stored in Forge storage. There are no external calls and no analytics. Scopes: `storage:app`, `read:jira-work`, `write:jira-work` (for the seal and agent-check comments). Each work item keeps aggregates, the most recent 100 trials and the hash-chain head, which keeps it under the 128 KB storage value limit. See [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
 
 ## Install and try it
 

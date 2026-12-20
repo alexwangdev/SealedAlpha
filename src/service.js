@@ -11,6 +11,10 @@ import { parseWindow, checkHoldout, WINDOW_EXAMPLE } from './engine/windows.js';
 
 export const issueStorageKey = (issueId) => `sa:issue:${issueId}`;
 export const INDEX_KEY = 'sa:index';
+/** Agent readiness checks live beside the record, not in it: a check must never race a trial write. */
+export const checksStorageKey = (issueId) => `sa:checks:${issueId}`;
+export const CHECKS_LIMIT = 20;
+const PANEL_CHECKS = 5;
 const PANEL_RECENT = 10;
 
 import { ValidationError } from './errors.js';
@@ -299,7 +303,16 @@ export function createService({ store, now = () => new Date().toISOString(), onS
   async function saveAndView(issue, state, by) {
     const pol = await policy();
     await save(issue, state, pol);
-    return view(state, by, pol);
+    return fullView(issue, state, by, pol);
+  }
+
+  async function agentChecks(issue) {
+    return (await store.get(checksStorageKey(issueRef(issue).id))) ?? [];
+  }
+
+  /** The panel's view: the record plus the latest agent checks, newest first. */
+  async function fullView(issue, state, viewer, pol) {
+    return { ...view(state, viewer, pol), agentChecks: (await agentChecks(issue)).slice(-PANEL_CHECKS).reverse() };
   }
 
   function view(state, viewerAccountId, pol = DEFAULT_POLICY) {
@@ -372,7 +385,18 @@ export function createService({ store, now = () => new Date().toISOString(), onS
     },
 
     async getView(issueId, viewer) {
-      return view(await load(issueId), viewer, await policy());
+      return fullView(issueId, await load(issueId), viewer, await policy());
+    },
+
+    agentChecks,
+
+    /** Keep a receipt of one check-strategy-ready call. The oldest is dropped past CHECKS_LIMIT. */
+    async recordAgentCheck(issueId, { by, label, ready, verdict, tries, confidencePct }) {
+      const entry = {
+        at: now(), by, label: label || null, ready: !!ready, verdict: verdict ?? null, tries, confidencePct: confidencePct ?? null,
+      };
+      await store.set(checksStorageKey(issueRef(issueId).id), [...(await agentChecks(issueId)), entry].slice(-CHECKS_LIMIT));
+      return entry;
     },
 
     async logTrial(issueId, by, input) {
@@ -476,6 +500,7 @@ export function createService({ store, now = () => new Date().toISOString(), onS
       }
       const state = buildDemo(now);
       state.demo = true;
+      await store.set(checksStorageKey(issueRef(issueId).id), []);
       return { view: await saveAndView(issueId, state, viewer), seal: state.seal };
     },
 
@@ -490,6 +515,7 @@ export function createService({ store, now = () => new Date().toISOString(), onS
         const state = await store.get(issueStorageKey(id));
         if (!state || state.demo !== true) continue;
         await store.delete(issueStorageKey(id));
+        await store.delete(checksStorageKey(id));
         delete index[id];
         cleared.push({ id, key: state.issueKey ?? null });
       }
