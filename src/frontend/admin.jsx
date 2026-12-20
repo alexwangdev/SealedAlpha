@@ -33,10 +33,11 @@ const App = () => {
       .catch(() => setError('Sealed Alpha could not reach its backend.'));
   }, []);
 
-  const save = async (values) => {
+  const save = (values) => submit('setPolicy', values);
+  const submit = async (name, payload) => {
     setBusy(true); setError(null); setNotice(null);
     try {
-      const r = await invoke('setPolicy', values);
+      const r = await invoke(name, payload);
       if (r && r.ok) {
         accept(r);
         setNotice(`Saved. ${r.line}. Verdicts are recomputed live; ${r.refreshed} of ${r.totalRecords} record(s) had their register entry and JQL property refreshed. No trial, seal or override was changed.`);
@@ -75,6 +76,16 @@ const App = () => {
           <SectionMessage appearance="warning" title="Changing the policy changes verdicts">
             <Text>Verdicts are always computed live under the current policy, so a change applies to every strategy at once, including ones that already passed or failed. Every change is recorded below with who made it, and each audit receipt states the policy it was computed under.</Text>
           </SectionMessage>
+          <Stack space="space.100">
+            <Heading size="small">Presets</Heading>
+            <Text>One click sets and saves the policy. A sealed candidate and a holdout result are always required for a PASS.</Text>
+            {data.presets.map((p) => (
+              <Inline key={p.id} space="space.150" alignBlock="center">
+                <Button isDisabled={busy} onClick={() => submit('applyPreset', { preset: p.id })}>{p.label}</Button>
+                <Text>{p.note}</Text>
+              </Inline>
+            ))}
+          </Stack>
           {form && (
             <Stack space="space.150">
               <Inline space="space.200">

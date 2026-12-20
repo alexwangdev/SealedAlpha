@@ -35,5 +35,6 @@ function handle(fn) {
 const resolver = new Resolver();
 resolver.define('getPolicy', handle(async () => admin.getPolicy()));
 resolver.define('setPolicy', handle(async (req) => admin.setPolicy(req.context && req.context.accountId, req.payload || {})));
+resolver.define('applyPreset', handle(async (req) => admin.applyPreset(req.context && req.context.accountId, (req.payload || {}).preset)));
 
 export const handler = resolver.getDefinitions();

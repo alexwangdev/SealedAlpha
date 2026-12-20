@@ -18,6 +18,33 @@ export const POLICY_BOUNDS = {
   minObservations: [2, 100000],
 };
 
+/**
+ * One-click starting points for the admin page. Each sets existing fields only, in the units
+ * parsePolicyInput takes. A sealed candidate and a holdout are always required for a PASS, under
+ * every policy, so "holdout required" needs no field of its own.
+ */
+export const POLICY_PRESETS = Object.freeze({
+  propFirm: {
+    label: 'Prop firm',
+    note: '90% confidence, at least 30 trades and 60 observations.',
+    values: { confidencePct: 90, minTrades: 30, minObservations: 60 },
+  },
+  bankModelRisk: {
+    label: 'Bank model risk',
+    note: '95% confidence, at least 30 trades and 60 observations. The same as the default.',
+    values: { confidencePct: 95, minTrades: 30, minObservations: 60 },
+  },
+  research: {
+    label: 'Research',
+    note: 'The lowest bars allowed, for recording only. The gate still reads the verdict, and a PASS at 50% is weak evidence, so do not use it where the gate guards live trading.',
+    values: {
+      confidencePct: POLICY_BOUNDS.confidencePct[0],
+      minTrades: POLICY_BOUNDS.minTrades[0],
+      minObservations: POLICY_BOUNDS.minObservations[0],
+    },
+  },
+});
+
 /** The effective thresholds from a stored policy record (or defaults when none is stored). */
 export function normalizePolicy(stored) {
   const p = stored && stored.current ? stored.current : stored;

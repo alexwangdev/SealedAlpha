@@ -80,6 +80,27 @@ A Sharpe of 2.48 after 100 tries can be pure luck. You can reproduce the table w
 
 These are **independent** trials. Real parameter sweeps are correlated, so their effective number of trials is lower. See [Honest limitations](#honest-limitations).
 
+## How often does luck pass?
+
+The same engine that runs in Jira, judging simulated strategies:
+
+| Strategy | Tries made | Tries logged | Runs | Clears the 95% luck bar | Verdict PASS |
+|---|---|---|---|---|---|
+| Pure noise, all logged | 1 | 1 | 4000 | 4.9% | 2.5% |
+| Pure noise, all logged | 10 | 10 | 4000 | 0.1% | 0.1% |
+| Pure noise, all logged | 100 | 100 | 2000 | 0.0% | 0.0% |
+| Pure noise, all logged | 1000 | 1000 | 1000 | 0.0% | 0.0% |
+| Pure noise, only the winner logged | 1 | 1 | 4000 | 4.9% | 2.5% |
+| Pure noise, only the winner logged | 10 | 1 | 4000 | 39.9% | 19.7% |
+| Pure noise, only the winner logged | 100 | 1 | 2000 | 99.2% | 51.9% |
+| Pure noise, only the winner logged | 1000 | 1 | 1000 | 100.0% | 50.6% |
+| Honest edge (true Sharpe 1.0), 3 years | 3 | 3 | 4000 | 60.9% | 50.5% |
+| Honest edge (true Sharpe 1.0), 10 years | 3 | 3 | 4000 | 99.7% | 84.0% |
+
+- **Method:** seeded normal daily returns, independent tries, costs included. The best of N over 3 years (10 in the last row) is sealed, then gets a 1-year holdout from the same process. Reproduce with `node scripts/false-pass.js` (about a minute).
+- **Why two columns:** PASS also needs a holdout Sharpe above zero, which pure noise manages about half the time. The luck-bar column shows what counting the tries does on its own.
+- **Limits:** real returns have fat tails and real sweeps are correlated, so real rates will differ. The bar is strict: with 3 years of data, a genuine Sharpe of 1.0 fails about half the time.
+
 ## Where it fits
 
 There are good open-source tools for backtest overfitting already. Sealed Alpha does a different job.

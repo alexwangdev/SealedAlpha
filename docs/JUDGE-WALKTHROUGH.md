@@ -56,6 +56,8 @@ The demo author is fictional, so you count as an independent approver. In real u
 
 ## 6. Policy (optional, Jira admins)
 
+The page has three one-click presets: **Prop firm** (90% bar), **Bank model risk** (95%, the default) and **Research** (the lowest bars allowed, for recording only).
+
 Open **Settings** (the gear) **→ Marketplace apps**, then **Sealed Alpha policy** in the left menu. Raise the minimum trades to 500 and save: story B turns FAIL on its panel, in the register and at the gate, because verdicts are computed live. Click **Restore defaults** to put it back. Both changes stay in the history with who made them.
 
 ## 7. Rovo agent (optional, needs Rovo on the site)

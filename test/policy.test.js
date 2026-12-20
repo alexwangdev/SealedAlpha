@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createService, gateDecision, computeVerdict, issueStorageKey, INDEX_KEY } from '../src/service.js';
 import { STORIES } from '../src/demo.js';
 import {
-  POLICY_KEY, DEFAULT_POLICY, normalizePolicy, parsePolicyInput, nextPolicyRecord, policyLine,
+  POLICY_KEY, DEFAULT_POLICY, POLICY_PRESETS, POLICY_BOUNDS, normalizePolicy, parsePolicyInput, nextPolicyRecord, policyLine,
 } from '../src/policy.js';
 import { createPolicyAdmin } from '../src/policy-admin.js';
 import { buildReceipt } from '../src/receipt.js';
@@ -63,6 +63,46 @@ describe('policy values', () => {
     assert.equal(strict.verdict, 'FAIL');
     assert.match(strict.reasons.join(' '), /Only 40 trades; at least 50 are needed/);
     assert.match(strict.reasons.join(' '), /below the 97.5% bar/);
+  });
+});
+
+describe('policy presets', () => {
+  test('each preset applies its values, saves and is recorded in the history', async () => {
+    const { service, policyAdmin } = setup();
+    const expected = {
+      propFirm: { confidenceBar: 0.9, minTrades: 30, minObservations: 60 },
+      bankModelRisk: { confidenceBar: 0.95, minTrades: 30, minObservations: 60 },
+      research: { confidenceBar: 0.5, minTrades: 1, minObservations: 2 },
+    };
+    assert.deepEqual(Object.keys(POLICY_PRESETS), Object.keys(expected));
+    let changes = 0;
+    for (const [id, want] of Object.entries(expected)) {
+      const r = await policyAdmin.applyPreset('acct-admin', id);
+      const got = await service.policy();
+      for (const k of Object.keys(want)) assert.equal(got[k], want[k], `${id}.${k}`);
+      assert.equal(r.history.length, ++changes);
+      assert.equal(r.history[0].by, 'acct-admin');
+    }
+  });
+
+  test('research uses the lowest values the bounds allow', () => {
+    for (const [k, [min]] of Object.entries(POLICY_BOUNDS)) {
+      if (k in POLICY_PRESETS.research.values) assert.equal(POLICY_PRESETS.research.values[k], min);
+    }
+  });
+
+  test('even the research preset never passes an unsealed candidate or a missing holdout', () => {
+    const policy = { confidenceBar: 0.5, minTrades: 1, minObservations: 2 };
+    const base = { rawSharpeAnn: 1.9, observations: 756, trialCount: 1, trialSharpeSdAnn: null, costsIncluded: true, tradeCount: 40, policy };
+    assert.equal(evaluateVerdict({ ...base, holdoutSharpeAnn: 1, sealState: 'missing' }).verdict, 'INCONCLUSIVE');
+    assert.equal(evaluateVerdict({ ...base, holdoutSharpeAnn: null, sealState: 'valid' }).verdict, 'INCONCLUSIVE');
+  });
+
+  test('non-admins and unknown presets are refused', async () => {
+    const { policyAdmin, store } = setup({ admin: false });
+    await assert.rejects(policyAdmin.applyPreset('acct-x', 'propFirm'), /Only Jira administrators/);
+    await assert.rejects(setup().policyAdmin.applyPreset('acct-admin', 'toString'), /Unknown policy preset/);
+    assert.equal(await store.get(POLICY_KEY), undefined);
   });
 });
 
